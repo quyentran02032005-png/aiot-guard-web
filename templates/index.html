@@ -1,149 +1,726 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hệ Thống Điểm Danh Thông Minh</title>
-    <!-- Google Fonts: Plus Jakarta Sans -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-</head>
-<body>
+{% extends 'base.html' %}
 
-    <!-- Header chính -->
-    <header class="app-header">
-        <div class="brand-area">
-            <div class="brand-icon">✓</div>
-            <div>
-                <h1 class="brand-title">Hệ Thống Điểm Danh & Kiểm Soát Cửa</h1>
-                <div class="brand-subtitle">Smart Door Access & Realtime Attendance Dashboard</div>
-            </div>
-        </div>
-        <div class="header-badges">
-            <div class="status-badge online">
-                <span class="status-dot"></span>
-                <span>ESP32 Hoạt động</span>
-            </div>
-            <div class="status-badge online">
-                <span class="status-dot"></span>
-                <span>AI Camera Trực tiếp</span>
-            </div>
-        </div>
-    </header>
+{% block title %}Trung Tâm Chỉ Huy An Ninh AIoT - Nhà Trọ Thông Minh{% endblock %}
 
-    <!-- Thanh điều hướng phẳng 2D -->
-    <nav class="app-nav">
-        <a href="/" class="nav-item {{ 'active' if active_page == 'home' else '' }}">
-            <span>📹</span> Trang Chủ & Camera
-        </a>
-        <a href="/on-time" class="nav-item nav-ontime {{ 'active' if active_page == 'on_time' else '' }}">
-            <span>✅</span> Đúng Giờ Hôm Nay (≤ 8h00)
-        </a>
-        <a href="/late" class="nav-item nav-late {{ 'active' if active_page == 'late' else '' }}">
-            <span>⚠️</span> Đi Muộn Hôm Nay (> 8h00)
-        </a>
-        <a href="/statistics" class="nav-item nav-stats {{ 'active' if active_page == 'statistics' else '' }}">
-            <span>📊</span> Tần Suất Trong Tháng
-        </a>
-    </nav>
+{% block breadcrumbs %}
+<div class="topbar-breadcrumbs">
+    <span>Hệ Thống</span>
+    <i data-lucide="chevron-right"></i>
+    <span class="current">Bảng Điều Khiển Trung Tâm</span>
+</div>
+{% endblock %}
 
-    <!-- Bố cục 2 cột chính -->
-    <main class="main-content">
-        <div class="dual-grid">
-            
-            <!-- Cột trái: Luồng Camera AI -->
-            <section class="flat-card">
-                <div class="card-header">
-                    <div class="card-title">
-                        <span>📹</span> Camera AI Nhận Diện Khuôn Mặt
-                    </div>
-                    <span class="card-tag">YOLOv8 Realtime</span>
-                </div>
-                <div class="card-body">
-                    <div class="video-container">
-                        <div class="live-indicator">
-                            <span class="live-dot"></span>
-                            <span>TRỰC TIẾP</span>
+{% block topbar_clock %}
+<div class="topbar-clock">
+    <i data-lucide="clock"></i>
+    <span id="topbar-live-clock">--:--:--</span>
+</div>
+{% endblock %}
+
+{% block topbar_center %}
+<div class="quick-search-box">
+    <i data-lucide="search"></i>
+    <input type="text" id="global-search-input" placeholder="Tìm nhanh cư dân, số phòng... (Ctrl + K)" onkeyup="handleGlobalSearch(event)">
+    <kbd>⌘K</kbd>
+</div>
+{% endblock %}
+
+{% block topbar_actions %}
+<!-- NÚT MỞ CỬA TỪ XA CÓ HIỆU ỨNG GỢN SÓNG (REMOTE UNLOCK) -->
+<button type="button" class="btn-remote-unlock" id="btn-remote-unlock" onclick="triggerRemoteUnlock()" title="Mở khóa chốt Servo từ xa trong 3.5 giây">
+    <span class="unlock-ripple"></span>
+    <i data-lucide="key-round"></i>
+    <span>Mở Cửa Từ Xa</span>
+</button>
+
+<div class="topbar-divider"></div>
+
+<!-- Chuông Cảnh Báo An Ninh -->
+<div class="topbar-alert-bell" onclick="window.location.href='/logs?status=FAILED'" title="Cảnh báo an ninh">
+    <i data-lucide="bell"></i>
+    {% if analytics and analytics.security_alerts > 0 %}
+        <span class="bell-badge">{{ analytics.security_alerts }}</span>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block sidebar_extra %}
+<div class="nav-group-label">PHẦN CỨNG IOT</div>
+<button type="button" class="sidebar-nav-item btn-nav-action" onclick="openQuickFingerModal()">
+    <i data-lucide="fingerprint"></i>
+    <span>Quản Lý Cảm Biến AS608</span>
+</button>
+<button type="button" class="sidebar-nav-item btn-nav-action" onclick="openLcdMessageModal()">
+    <i data-lucide="message-square"></i>
+    <span>Gửi Tin Nhắn Ra LCD</span>
+</button>
+{% endblock %}
+
+{% block content %}
+
+                <!-- =================================================================
+                     TẦNG 1: 4 THẺ CHỈ SỐ KPI THỜI GIAN THỰC (4 Cột x 3 Grid)
+                     ================================================================= -->
+                <section class="bento-row kpi-grid">
+                    <!-- KPI 1: Cư dân & Công suất phòng -->
+                    <div class="kpi-card bento-card">
+                        <div class="kpi-icon-box blue">
+                            <i data-lucide="users"></i>
                         </div>
-                        <img src="{{ url_for('video_feed') }}" alt="Camera Stream" class="camera-stream" onerror="this.src='https://placehold.co/800x600/f1f5f9/64748b?text=Dang+cho+tin+hieu+camera...'">
+                        <div class="kpi-info">
+                            <div class="kpi-label">Tổng Cư Dân Đang Ở</div>
+                            <div class="kpi-value" id="kpi-total-residents">{{ analytics.total_residents }}</div>
+                            <div class="kpi-progress-wrapper">
+                                <div class="kpi-sub-text">
+                                    <span>Tỷ lệ phòng: {{ analytics.occupied_rooms }}/{{ analytics.total_rooms }} phòng</span>
+                                    <strong>{{ analytics.occupancy_rate }}%</strong>
+                                </div>
+                                <div class="kpi-bar-track">
+                                    <div class="kpi-bar-fill blue" style="width: {{ analytics.occupancy_rate }}%;"></div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                </div>
-            </section>
 
-            <!-- Cột phải: Bảng lịch sử điểm danh trực tiếp -->
-            <section class="flat-card">
-                <div class="card-header">
-                    <div class="card-title">
-                        <span>📋</span> Nhật Ký Điểm Danh Vừa Ghi Nhận
+                    <!-- KPI 2: Lượt ra vào hôm nay -->
+                    <div class="kpi-card bento-card">
+                        <div class="kpi-icon-box green">
+                            <i data-lucide="activity"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <div class="kpi-label">Lượt Ra Vào Hôm Nay</div>
+                            <div class="kpi-value" id="kpi-today-access">{{ analytics.today_access }}</div>
+                            <div class="kpi-trend positive">
+                                <i data-lucide="trending-up"></i>
+                                <span>Hoạt động bình thường</span>
+                            </div>
+                        </div>
                     </div>
-                    <span class="card-tag">Tự động cập nhật</span>
-                </div>
-                <div class="table-responsive">
-                    <table class="flat-table">
-                        <thead>
-                            <tr>
-                                <th>Thời gian</th>
-                                <th>Họ và tên / ID</th>
-                                <th>Hình thức</th>
-                                <th>Bằng chứng</th>
-                            </tr>
-                        </thead>
-                        <tbody id="attendance-tbody">
+
+                    <!-- KPI 3: Cảnh báo an ninh 24h -->
+                    <div class="kpi-card bento-card {{ 'alert-pulse' if analytics.security_alerts > 0 else '' }}">
+                        <div class="kpi-icon-box {{ 'red' if analytics.security_alerts > 0 else 'gray' }}">
+                            <i data-lucide="shield-alert"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <div class="kpi-label">Cảnh Báo An Ninh (24h)</div>
+                            <div class="kpi-value {{ 'text-danger' if analytics.security_alerts > 0 else '' }}" id="kpi-security-alerts">
+                                {{ analytics.security_alerts }}
+                            </div>
+                            <div class="kpi-sub-text">
+                                {% if analytics.security_alerts > 0 %}
+                                    <span class="text-danger font-semibold">Phát hiện sai vân tay / quá giờ</span>
+                                {% else %}
+                                    <span class="text-muted">Không có dấu hiệu bất thường</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- KPI 4: Trạng thái Khóa cửa & LCD -->
+                    <div class="kpi-card bento-card">
+                        <div class="kpi-icon-box cyan">
+                            <i data-lucide="lock"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <div class="kpi-label">Trạng Thái Chốt Cửa & LCD</div>
+                            <div class="kpi-value-row">
+                                <span class="badge-status locked" id="kpi-lock-status">
+                                    <i data-lucide="lock"></i> ĐANG KHÓA
+                                </span>
+                            </div>
+                            <div class="kpi-lcd-preview">
+                                <span class="lcd-dot"></span>
+                                <span id="kpi-lcd-text">LCD: FACE RECOGNITION</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- =================================================================
+                     TẦNG 2: KHU VỰC CAMERA MONITOR (8 CỘT) + TIMELINE TRỰC TIẾP (4 CỘT)
+                     ================================================================= -->
+                <section class="bento-row monitor-timeline-grid">
+                    <!-- KHỐI TRÁI: CAMERA AI MONITOR (8 Cột) -->
+                    <div class="bento-card camera-monitor-card">
+                        <div class="card-header-clean">
+                            <div class="header-left">
+                                <div class="card-header-icon blue">
+                                    <i data-lucide="video"></i>
+                                </div>
+                                <div>
+                                    <h3 class="card-title">Giám Sát Trực Tiếp Camera AI Face ID</h3>
+                                    <p class="card-subtitle">Chế độ quản trị: Xem video giám sát • Quét mở cửa tự động dành cho Kiosk cửa khách thuê</p>
+                                </div>
+                            </div>
+                            <div class="header-actions">
+                                <button type="button" class="btn-scan-mode-toggle cctv-only" id="btn-browser-cam-toggle" onclick="toggleBrowserCamera()" title="Dùng Webcam trình duyệt (hữu ích khi chạy Web Online/Cloud)">
+                                    <i data-lucide="camera"></i>
+                                    <span id="browser-cam-label">Webcam Trình Duyệt</span>
+                                </button>
+                                <button type="button" class="btn-scan-mode-toggle cctv-only" id="btn-toggle-camera-mode" onclick="toggleCameraMode()" title="Bấm để bật/tắt chế độ Quét Mở Cửa 2FA trên camera này">
+                                    <i data-lucide="eye" id="camera-mode-icon"></i>
+                                    <span id="camera-mode-text">Chỉ Giám Sát CCTV</span>
+                                </button>
+                                <button type="button" class="btn-card-action" onclick="openEnrollWizardModal()">
+                                    <i data-lucide="user-plus"></i>
+                                    <span>➕ Đăng Ký Cư Dân Mới</span>
+                                </button>
+                                <button type="button" class="btn-card-action secondary" onclick="openQuickFingerModal()">
+                                    <i data-lucide="fingerprint"></i>
+                                    <span>Quét Vân Tay AS608</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Khung Video Stream -->
+                        <div class="video-monitor-wrapper">
+                            <img src="/video_feed" alt="Video Stream" class="video-monitor-img">
+                            
+                            <!-- HUD Info Floating Badges -->
+                            <div class="monitor-hud-tag top-left">
+                                <span class="hud-live-indicator"></span>
+                                <span id="camera-live-mode-tag">CHỦ TRỌ • CHỈ GIÁM SÁT CCTV</span>
+                            </div>
+
+                            <div class="monitor-hud-tag bottom-left" id="live-hud-user-box" style="display: none;">
+                                <i data-lucide="user"></i>
+                                <span id="live-hud-user-text">Đang nhận diện...</span>
+                            </div>
+
+                            <div class="monitor-action-bar">
+                                <button class="btn-monitor-tool" onclick="openCameraConfigModal()" title="Cấu hình nguồn Camera RTSP / Điện thoại (ykien2)">
+                                    <i data-lucide="video"></i>
+                                </button>
+                                <button class="btn-monitor-tool" onclick="toggleFullscreenVideo()" title="Toàn màn hình">
+                                    <i data-lucide="maximize"></i>
+                                </button>
+                                <button class="btn-monitor-tool" onclick="triggerSnapshot()" title="Chụp ảnh nhanh">
+                                    <i data-lucide="camera"></i>
+                                </button>
+                                <button class="btn-monitor-tool" onclick="restartCameraStream()" title="Khởi động lại luồng video">
+                                    <i data-lucide="refresh-cw"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 2FA Stepper Realtime Pipeline Bar -->
+                        <div class="horizontal-stepper-pipeline">
+                            <div class="pipe-step active" id="pipe-step-1">
+                                <div class="pipe-dot">1</div>
+                                <div class="pipe-info">
+                                    <strong>Bước 1: Quét Khuôn Mặt</strong>
+                                    <span id="pipe-status-1">Đang phát hiện...</span>
+                                </div>
+                            </div>
+                            <div class="pipe-line" id="pipe-line-1"></div>
+                            <div class="pipe-step" id="pipe-step-2">
+                                <div class="pipe-dot">2</div>
+                                <div class="pipe-info">
+                                    <strong>Bước 2: Cảm Biến AS608</strong>
+                                    <span id="pipe-status-2">Chờ đặt ngón tay</span>
+                                </div>
+                            </div>
+                            <div class="pipe-line" id="pipe-line-2"></div>
+                            <div class="pipe-step" id="pipe-step-3">
+                                <div class="pipe-dot">3</div>
+                                <div class="pipe-info">
+                                    <strong>Bước 3: Mở Khóa Cửa</strong>
+                                    <span id="pipe-status-3">Khóa an toàn 0°</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- KHỐI PHẢI: LIVE ACTIVITY TIMELINE FEED (4 Cột) -->
+                    <div class="bento-card timeline-card">
+                        <div class="card-header-clean">
+                            <div class="header-left">
+                                <div class="card-header-icon purple">
+                                    <i data-lucide="history"></i>
+                                </div>
+                                <div>
+                                    <h3 class="card-title">Dòng Thời Gian Ra Vào</h3>
+                                    <p class="card-subtitle">Cập nhật WebSocket thời gian thực</p>
+                                </div>
+                            </div>
+                            <a href="/logs" class="btn-view-all" title="Xem tất cả">
+                                <span>Tất cả</span>
+                                <i data-lucide="arrow-right"></i>
+                            </a>
+                        </div>
+
+                        <div class="timeline-feed-container" id="timeline-feed">
                             {% if logs %}
-                                {% for log in logs %}
-                                <tr>
-                                    <td style="color: var(--text-secondary); font-size: 12px;">{{ log.time }}</td>
-                                    <td class="person-name">{{ log.name }}</td>
-                                    <td>
-                                        {% if 'AI' in log.method %}
-                                            <span class="badge-pill badge-ai">Khuôn mặt AI</span>
-                                        {% else %}
-                                            <span class="badge-pill badge-fingerprint">Vân tay</span>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        {% if log.image_path %}
-                                            {% set clean_filename = log.image_path.replace('\\', '/').split('/')[-1] %}
-                                            <button class="btn-view" onclick="openProofModal('/proofs/{{ clean_filename }}', '{{ log.name }}')">
-                                                <span>🖼️</span> Xem ảnh
-                                            </button>
-                                        {% else %}
-                                            <span class="btn-empty">—</span>
-                                        {% endif %}
-                                    </td>
-                                </tr>
+                                {% for log in logs[:12] %}
+                                    <div class="timeline-item {{ 'status-failed' if log.status == 'FAILED' else ('status-remote' if log.status == 'REMOTE_UNLOCK' else 'status-success') }}">
+                                        <div class="timeline-avatar">
+                                            {% if log.avatar_path %}
+                                                <img src="/proofs/{{ log.avatar_path.replace('\\', '/').split('/')[-1] }}" alt="{{ log.name }}">
+                                            {% else %}
+                                                <div class="avatar-placeholder">
+                                                    <i data-lucide="user"></i>
+                                                </div>
+                                            {% endif %}
+                                            <span class="timeline-status-badge">
+                                                {% if log.status == 'FAILED' %}
+                                                    <i data-lucide="x"></i>
+                                                {% elif log.status == 'REMOTE_UNLOCK' %}
+                                                    <i data-lucide="key"></i>
+                                                {% else %}
+                                                    <i data-lucide="check"></i>
+                                                {% endif %}
+                                            </span>
+                                        </div>
+                                        <div class="timeline-body">
+                                            <div class="timeline-top">
+                                                <strong class="timeline-name">{{ log.name }}</strong>
+                                                <span class="timeline-time">{{ log.time.split()[-1] if log.time else '' }}</span>
+                                            </div>
+                                            <div class="timeline-bottom">
+                                                <span class="timeline-room">{{ log.room_number or 'Chưa rõ' }}</span>
+                                                <span class="timeline-method">{{ log.method }}</span>
+                                                {% if log.image_path %}
+                                                    {% set clean_f = log.image_path.replace('\\', '/').split('/')[-1] %}
+                                                    <button class="btn-proof-tiny" onclick="openProofModal('/proofs/{{ clean_f }}', '{{ log.name }}', '{{ log.time }}')" title="Xem ảnh bằng chứng">
+                                                        <i data-lucide="image"></i>
+                                                    </button>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    </div>
                                 {% endfor %}
                             {% else %}
-                                <tr id="empty-row">
-                                    <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 36px 0;">
-                                        Chưa có lượt điểm danh nào. Hệ thống đang sẵn sàng ghi nhận...
-                                    </td>
-                                </tr>
+                                <div class="timeline-empty">
+                                    <i data-lucide="inbox"></i>
+                                    <span>Chưa có lượt ra vào nào được ghi nhận</span>
+                                </div>
                             {% endif %}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                        </div>
+                    </div>
+                </section>
 
-        </div>
-    </main>
+                <!-- =================================================================
+                     TẦNG 3: BIỂU ĐỒ 24H TRAFFIC (6 CỘT) + SƠ ĐỒ PHÒNG TRỌ (6 CỘT)
+                     ================================================================= -->
+                <section class="bento-row analytics-matrix-grid" id="room-matrix-section">
+                    <!-- BIỂU ĐỒ 24H TRAFFIC (6 Cột) -->
+                    <div class="bento-card chart-card">
+                        <div class="card-header-clean">
+                            <div class="header-left">
+                                <div class="card-header-icon amber">
+                                    <i data-lucide="bar-chart-3"></i>
+                                </div>
+                                <div>
+                                    <h3 class="card-title">Mật Độ Ra Vào Theo 24 Khung Giờ</h3>
+                                    <p class="card-subtitle">Nhận diện khung giờ cao điểm và lượt về muộn sau 23h</p>
+                                </div>
+                            </div>
+                            <div class="chart-curfew-tag" title="Lượt về muộn sau 23:00">
+                                <i data-lucide="moon"></i>
+                                <span>Giới nghiêm: {{ analytics.curfew_count or 0 }} lượt</span>
+                            </div>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="trafficHourlyChart" height="220"></canvas>
+                        </div>
+                    </div>
 
-    <!-- Modal xem ảnh bằng chứng đơn giản 2D -->
-    <div id="proof-modal" class="flat-modal" onclick="closeProofModal()">
-        <div class="modal-card" onclick="event.stopPropagation()">
+                    <!-- SƠ ĐỒ PHÒNG TRỌ ROOM MATRIX (6 Cột) -->
+                    <div class="bento-card room-matrix-card">
+                        <div class="card-header-clean">
+                            <div class="header-left">
+                                <div class="card-header-icon emerald">
+                                    <i data-lucide="door-closed"></i>
+                                </div>
+                                <div>
+                                    <h3 class="card-title">Sơ Đồ Phòng Trọ & Công Suất</h3>
+                                    <p class="card-subtitle">Trực quan tình trạng thuê, phòng trống và thành viên</p>
+                                </div>
+                            </div>
+                            <a href="/residents" class="btn-view-all">
+                                <span>Quản lý phòng</span>
+                                <i data-lucide="arrow-right"></i>
+                            </a>
+                        </div>
+
+                        <div class="room-matrix-grid">
+                            {% for room in rooms %}
+                                <div class="room-box {{ 'full' if room.status == 'FULL' else ('empty' if room.status == 'EMPTY' else 'available') }}" onclick="showRoomMembers('{{ room.room_number }}', {{ room.occupants|tojson }})">
+                                    <div class="room-box-header">
+                                        <span class="room-number">{{ room.room_number }}</span>
+                                        <span class="room-floor-tag">Tầng {{ room.floor }}</span>
+                                    </div>
+                                    <div class="room-box-body">
+                                        <div class="room-occupancy">
+                                            <i data-lucide="user"></i>
+                                            <span>{{ room.occupant_count }}/{{ room.max_capacity }}</span>
+                                        </div>
+                                        <span class="room-status-badge">
+                                            {% if room.status == 'EMPTY' %}
+                                                Trống
+                                            {% elif room.status == 'FULL' %}
+                                                Đầy
+                                            {% else %}
+                                                Còn chỗ
+                                            {% endif %}
+                                        </span>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </section>
+{% endblock %}
+
+{% block modals %}
+    <!-- =========================================================================
+         3. WIZARD MODAL 3 BƯỚC: ĐĂNG KÝ CƯ DÂN MỚI KHÉP KÍN
+         ========================================================================= -->
+    <div id="enroll-wizard-modal" class="modern-modal">
+        <div class="modal-card wizard-modal-card" onclick="event.stopPropagation()">
             <div class="modal-header">
-                <div id="modal-title" class="modal-title">Ảnh Chụp Bằng Chứng Điểm Danh</div>
-                <button class="modal-close" onclick="closeProofModal()">&times;</button>
+                <div class="modal-title">
+                    <i data-lucide="user-plus"></i>
+                    <span>Quy Trình Đăng Ký Cư Dân Mới (Wizard 3 Bước)</span>
+                </div>
+                <button class="modal-close" onclick="closeEnrollWizardModal()">&times;</button>
             </div>
-            <div class="modal-body">
-                <img id="modal-img" src="" alt="Proof Image" class="modal-img">
+
+            <!-- Stepper Header Navigation -->
+            <div class="wizard-stepper-header">
+                <div class="wizard-step-node active" id="wiz-step-node-1">
+                    <span class="wiz-num">1</span>
+                    <span class="wiz-label">Thông Tin Cá Nhân</span>
+                </div>
+                <div class="wiz-line" id="wiz-line-1"></div>
+                <div class="wizard-step-node" id="wiz-step-node-2">
+                    <span class="wiz-num">2</span>
+                    <span class="wiz-label">Quét Face ID 5 Hướng</span>
+                </div>
+                <div class="wiz-line" id="wiz-line-2"></div>
+                <div class="wizard-step-node" id="wiz-step-node-3">
+                    <span class="wiz-num">3</span>
+                    <span class="wiz-label">Nạp Vân Tay AS608</span>
+                </div>
+            </div>
+
+            <div class="wizard-body">
+                <!-- BƯỚC 1: ĐIỀN THÔNG TIN HỒ SƠ -->
+                <div class="wizard-tab-content active" id="wiz-tab-1">
+                    <form id="wiz-form-profile" onsubmit="goToWizardStep2(event)">
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label for="wiz-name">Họ và tên cư dân <span class="required">*</span></label>
+                                <input type="text" id="wiz-name" class="form-control" placeholder="Ví dụ: Nguyễn Văn A" required autofocus>
+                            </div>
+                            <div class="form-group">
+                                <label for="wiz-room">Phòng thuê <span class="required">*</span></label>
+                                <select id="wiz-room" class="form-control" required>
+                                    <option value="">-- Chọn phòng trọ --</option>
+                                    {% for r in rooms %}
+                                        <option value="{{ r.room_number }}">{{ r.room_number }} (Tầng {{ r.floor }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="wiz-birth">Năm sinh</label>
+                                <input type="number" id="wiz-birth" class="form-control" placeholder="Ví dụ: 2002" min="1950" max="2030">
+                            </div>
+                            <div class="form-group">
+                                <label for="wiz-phone">Số điện thoại liên hệ</label>
+                                <input type="tel" id="wiz-phone" class="form-control" placeholder="Ví dụ: 0987654321">
+                            </div>
+                            <div class="form-group full-width">
+                                <label for="wiz-cccd">Số CCCD / Định danh</label>
+                                <input type="text" id="wiz-cccd" class="form-control" placeholder="12 chữ số CCCD">
+                            </div>
+                        </div>
+
+                        <div class="wizard-footer">
+                            <button type="button" class="btn-cancel" onclick="closeEnrollWizardModal()">Hủy Bỏ</button>
+                            <button type="submit" class="btn-next">
+                                <span>Tiếp Tục: Quét Face ID</span>
+                                <i data-lucide="arrow-right"></i>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- BƯỚC 2: QUÉT KHUÔN MẶT 5 HƯỚNG TỰ ĐỘNG -->
+                <div class="wizard-tab-content" id="wiz-tab-2">
+                    <div class="face-scan-wrapper">
+                        <div class="face-camera-box">
+                            <img src="/video_feed" alt="Camera Scan" class="face-scan-feed">
+                            <div class="face-circle-target">
+                                <div class="target-ring-scanner"></div>
+                            </div>
+                        </div>
+
+                        <div class="face-guidance-box">
+                            <div class="guidance-title" id="face-guidance-title">Nhìn thẳng vào camera (Trực diện)...</div>
+                            <div class="guidance-desc">Vòng tròn sẽ tự động hướng dẫn xoay: Trực diện → Trái → Phải → Ngẩng → Cúi.</div>
+                            
+                            <div class="face-progress-bar-container">
+                                <div class="face-progress-fill" id="wiz-face-progress" style="width: 0%;"></div>
+                            </div>
+                            <div class="face-progress-counter">
+                                <span id="wiz-face-samples">0 / 15 mẫu</span>
+                                <span id="wiz-face-percent">0%</span>
+                            </div>
+
+                            <div class="face-angles-badges">
+                                <span class="angle-badge" id="badge-pose-center">Trực diện</span>
+                                <span class="angle-badge" id="badge-pose-left">Trái</span>
+                                <span class="angle-badge" id="badge-pose-right">Phải</span>
+                                <span class="angle-badge" id="badge-pose-up">Ngẩng</span>
+                                <span class="angle-badge" id="badge-pose-down">Cúi</span>
+                            </div>
+
+                            <button type="button" class="btn-start-face" id="btn-activate-face-scan" onclick="startFaceScanSession()">
+                                <i data-lucide="scan"></i>
+                                <span>Bắt Đầu Quét Mặt</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="wizard-footer">
+                        <button type="button" class="btn-back" onclick="goToWizardStep(1)">
+                            <i data-lucide="arrow-left"></i>
+                            <span>Quay Lại</span>
+                        </button>
+                        <button type="button" class="btn-next" id="btn-wiz-to-fp" disabled onclick="goToWizardStep(3)">
+                            <span>Tiếp Tục: Nạp Vân Tay</span>
+                            <i data-lucide="arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- BƯỚC 3: NẠP VÂN TAY AS608 VÀ HOÀN TẤT -->
+                <div class="wizard-tab-content" id="wiz-tab-3">
+                    <div class="fp-wizard-container">
+                        <div class="fp-graphic-panel">
+                            <div class="fp-scanner-graphic" id="wiz-fp-graphic">
+                                <svg class="fp-scanner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                    <path d="M12 2a10 10 0 0 0-6.88 2.77M2 12a10 10 0 0 0 .5 3.12M12 22a9.96 9.96 0 0 0 6.36-2.3"/>
+                                    <path d="M7 12a5 5 0 0 1 5-5 5 5 0 0 1 5 5v1a5 5 0 0 1-1.3 3.35"/>
+                                    <path d="M9 12a3 3 0 0 1 3-3 3 3 0 0 1 3 3v2a3 3 0 0 1-5.12 2.12"/>
+                                    <path d="M12 11v3"/>
+                                </svg>
+                                <div class="fp-scan-beam"></div>
+                                <div class="fp-check-icon">✔</div>
+                            </div>
+                        </div>
+
+                        <div class="fp-control-panel">
+                            <div class="fp-slot-id">
+                                <span>Gán mã ID vân tay trên cảm biến:</span>
+                                <input type="number" id="wiz-finger-id" value="1" min="1" max="127" class="form-control inline-id">
+                            </div>
+
+                            <div class="fp-instruction-title" id="wiz-fp-title">Sẵn sàng nạp dấu vân tay cho ID #<span id="wiz-fp-id-label">1</span></div>
+                            <div class="fp-instruction-desc" id="wiz-fp-desc">Bấm nút "Kích hoạt cảm biến", sau đó chạm ngón tay 2 lần lên mắt kính AS608.</div>
+
+                            <div class="fp-progress-container">
+                                <div class="fp-progress-bar" id="wiz-fp-progress-bar" style="width: 0%;"></div>
+                            </div>
+                            <div class="fp-progress-labels">
+                                <span id="wiz-fp-percent">0%</span>
+                                <span id="wiz-fp-badge">Chờ lệnh</span>
+                            </div>
+
+                            <button type="button" class="btn-start-fp" id="btn-wiz-start-fp" onclick="triggerWizardFpScan()">
+                                <i data-lucide="zap"></i>
+                                <span>Kích Hoạt Cảm Biến AS608</span>
+                            </button>
+                            <button type="button" class="btn-cancel" id="btn-wiz-virtual-fp" onclick="triggerWizardFpScan(true)" style="margin-top: 8px; width: 100%; justify-content: center; border-color: rgba(16, 185, 129, 0.35); color: #34d399;">
+                                <i data-lucide="sparkles"></i>
+                                <span>Nạp Vân Tay Mô Phỏng (Nếu Không Có Mạch ESP32)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="wizard-footer">
+                        <button type="button" class="btn-back" onclick="goToWizardStep(2)">
+                            <i data-lucide="arrow-left"></i>
+                            <span>Quay Lại</span>
+                        </button>
+                        <button type="button" class="btn-complete-enroll" id="btn-complete-enroll" onclick="submitCompleteEnrollment()">
+                            <i data-lucide="check-circle-2"></i>
+                            <span>Hoàn Tất & Lưu Cư Dân</span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
-</body>
-</html>
+    <!-- =========================================================================
+         4. MODAL PHỤ: QUẢN LÝ VÂN TAY AS608 NHANH
+         ========================================================================= -->
+    <div id="quick-finger-modal" class="modern-modal">
+        <div class="modal-card small-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i data-lucide="fingerprint"></i>
+                    <span>Nạp / Kiểm Tra Vân Tay AS608 Nhanh</span>
+                </div>
+                <button class="modal-close" onclick="closeQuickFingerModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="qfp-id-input">Chọn mã ID cần nạp (1 - 127):</label>
+                    <input type="number" id="qfp-id-input" class="form-control" value="1" min="1" max="127" oninput="syncQuickFpId()">
+                </div>
+                
+                <div class="fp-quick-card">
+                    <div class="fp-scanner-graphic" id="qfp-scanner-graphic">
+                        <svg class="fp-scanner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                            <path d="M12 2a10 10 0 0 0-6.88 2.77M2 12a10 10 0 0 0 .5 3.12M12 22a9.96 9.96 0 0 0 6.36-2.3"/>
+                            <path d="M7 12a5 5 0 0 1 5-5 5 5 0 0 1 5 5v1a5 5 0 0 1-1.3 3.35"/>
+                            <path d="M9 12a3 3 0 0 1 3-3 3 3 0 0 1 3 3v2a3 3 0 0 1-5.12 2.12"/>
+                            <path d="M12 11v3"/>
+                        </svg>
+                        <div class="fp-scan-beam"></div>
+                        <div class="fp-check-icon">✔</div>
+                    </div>
+                    <div class="fp-feedback-box">
+                        <div class="fp-step-title" id="qfp-step-title">ID #<span id="qfp-target-id">1</span>: Sẵn sàng</div>
+                        <div class="fp-step-desc" id="qfp-step-desc">Bấm "Bắt đầu nạp" để kích hoạt cảm biến.</div>
+                        <div class="fp-progress-container">
+                            <div class="fp-progress-bar" id="qfp-progress-bar" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                </div>
+                <button type="button" class="btn-start-fp full-width" id="btn-start-qfp" onclick="triggerQuickFingerprintScan()">
+                    <span>Bắt Đầu Nạp ID</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         5. MODAL PHỤ: GỬI THÔNG BÁO TÙY CHỈNH RA MÀN HÌNH LCD 1602
+         ========================================================================= -->
+    <div id="lcd-message-modal" class="modern-modal">
+        <div class="modal-card small-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i data-lucide="message-square"></i>
+                    <span>Gửi Thông Báo Ra Màn Hình LCD Cửa</span>
+                </div>
+                <button class="modal-close" onclick="closeLcdMessageModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="lcd-line-1">Dòng 1 (Tối đa 16 ký tự không dấu):</label>
+                    <input type="text" id="lcd-line-1" class="form-control" maxlength="16" placeholder="Ví dụ: THONG BAO">
+                </div>
+                <div class="form-group">
+                    <label for="lcd-line-2">Dòng 2 (Tối đa 16 ký tự không dấu):</label>
+                    <input type="text" id="lcd-line-2" class="form-control" maxlength="16" placeholder="Ví dụ: DONG CUA 23H">
+                </div>
+                <div class="lcd-live-preview">
+                    <div class="lcd-screen-bezel">
+                        <div class="lcd-text-row" id="lcd-preview-1">FACE RECOGNITION</div>
+                        <div class="lcd-text-row" id="lcd-preview-2">DANG QUET MAT...</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-start-fp full-width" onclick="sendCustomLcdMessage()">
+                    <i data-lucide="send"></i>
+                    <span>Hiển Thị Lên LCD Cửa</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         5.2. MODAL CẤU HÌNH NGUỒN CAMERA RTSP NGOÀI CỔNG / ĐIỆN THOẠI (YKIEN2)
+         ========================================================================= -->
+    <div id="camera-config-modal" class="modern-modal" onclick="closeCameraConfigModal()">
+        <div class="modal-card small-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i data-lucide="video"></i>
+                    <span>Cấu Hình Nguồn Camera AI (RTSP / Điện Thoại)</span>
+                </div>
+                <button class="modal-close" onclick="closeCameraConfigModal()">&times;</button>
+            </div>
+            <div class="modal-body" style="padding: 20px;">
+                <div class="form-group" style="margin-bottom: 14px;">
+                    <label style="font-weight: 700; color: #fff; margin-bottom: 8px; display: block;">Chọn loại nguồn camera:</label>
+                    <div style="display: flex; gap: 16px; margin-bottom: 12px;">
+                        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: #e2e8f0; font-size: 13px;">
+                            <input type="radio" name="cam-type" value="webcam" id="cam-type-webcam" onchange="toggleCamInputType()">
+                            <span>Webcam máy tính (Cục bộ: 0)</span>
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: #e2e8f0; font-size: 13px;">
+                            <input type="radio" name="cam-type" value="rtsp" id="cam-type-rtsp" checked onchange="toggleCamInputType()">
+                            <span>Camera ngoài cổng / Điện thoại (RTSP)</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="form-group" id="rtsp-input-group" style="margin-bottom: 16px;">
+                    <label for="camera-source-input">Đường dẫn RTSP / HTTP Video Stream:</label>
+                    <input type="text" id="camera-source-input" class="form-control" placeholder="Ví dụ: rtsp://192.168.1.X:8080/h264_pcm.sdp">
+                    <small style="color: #94a3b8; font-size: 11.5px; margin-top: 6px; line-height: 1.4; display: block;">
+                        💡 <strong>Mẹo demo với thầy:</strong> Cài ứng dụng <em>IP Webcam</em> (Android) hoặc <em>RTSP Camera Server</em> (iOS) trên điện thoại, bấm "Start Server" rồi dán URL hiện trên màn hình điện thoại vào đây.
+                    </small>
+                </div>
+
+                <div style="background: rgba(30, 41, 59, 0.5); border: 1px dashed rgba(255,255,255,0.1); border-radius: 8px; padding: 12px; font-size: 12px; color: #94a3b8; line-height: 1.5;">
+                    🛡️ <strong>Kiến trúc phân tầng (ykien2):</strong> Camera an ninh ngoài cổng truyền video qua luồng RTSP về máy tính an toàn trong nhà. Khi mất mạng Wi-Fi, hệ thống tự động kích hoạt <strong>ykien1</strong> mở cửa bằng vân tay ngoại tuyến.
+                </div>
+
+                <div style="margin-top: 18px; display: flex; justify-content: flex-end; gap: 10px;">
+                    <button type="button" class="btn-cancel" onclick="closeCameraConfigModal()">Đóng</button>
+                    <button type="button" class="btn-card-action" onclick="saveCameraSourceConfig()">
+                        <i data-lucide="check"></i>
+                        <span>Áp Dụng Nguồn Camera</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         6. MODAL PHỤ: XEM ẢNH BẰNG CHỨNG RA VÀO (LIGHTBOX)
+         ========================================================================= -->
+    <div id="proof-modal" class="modern-modal" onclick="closeProofModal()">
+        <div class="modal-card proof-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i data-lucide="camera"></i>
+                    <span id="proof-modal-title">Ảnh Chụp Bằng Chứng Ra Vào</span>
+                </div>
+                <button class="modal-close" onclick="closeProofModal()">&times;</button>
+            </div>
+            <div class="modal-body proof-lightbox-body">
+                <img id="proof-modal-img" src="" alt="Captured Proof" class="lightbox-img">
+                <div class="proof-meta-bar">
+                    <span id="proof-meta-name">Cư dân: --</span>
+                    <span id="proof-meta-time">Thời gian: --</span>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script>
+        // Cập nhật đồng hồ topbar
+        function updateTopbarClock() {
+            const now = new Date();
+            const el = document.getElementById('topbar-live-clock');
+            if (el) el.innerText = now.toLocaleTimeString('vi-VN', { hour12: false });
+        }
+        setInterval(updateTopbarClock, 1000);
+        updateTopbarClock();
+
+        // Khởi tạo biểu đồ 24h Traffic Chart
+        document.addEventListener('DOMContentLoaded', () => {
+            initHourlyChart({{ analytics.hourly_traffic|tojson }});
+        });
+    </script>
+{% endblock %}

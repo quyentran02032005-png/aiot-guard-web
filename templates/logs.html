@@ -1,0 +1,651 @@
+{% extends 'base.html' %}
+
+{% block title %}Nhật Ký Ra Vào & Bằng Chứng An Ninh - AIoT Security Dashboard{% endblock %}
+
+{% block breadcrumbs %}
+<div class="topbar-breadcrumbs">
+    <span>Hệ Thống</span>
+    <i data-lucide="chevron-right"></i>
+    <span class="current">Nhật Ký Ra Vào & Bằng Chứng An Ninh</span>
+</div>
+{% endblock %}
+
+{% block topbar_actions %}
+<button class="btn-card-action" onclick="openSheetsSyncModal()" style="background: rgba(30, 41, 59, 0.7); border: 1px solid rgba(255,255,255,0.1);">
+    <i data-lucide="sheet"></i>
+    <span>Đồng Bộ Google Sheets</span>
+</button>
+<a href="/api/export_csv" class="btn-card-action">
+    <i data-lucide="download"></i>
+    <span>Xuất CSV (Excel UTF-8)</span>
+</a>
+{% endblock %}
+
+{% block content %}
+                <!-- KPI Stats Cards Row -->
+                <div class="bento-row kpi-grid">
+                    {% set success_count = [] %}
+                    {% set failed_count = [] %}
+                    {% set remote_count = [] %}
+                    {% for l in logs %}
+                        {% if l.status == 'SUCCESS' %}
+                            {% set _ = success_count.append(1) %}
+                        {% elif l.status == 'FAILED' or l.status == 'TIMEOUT' %}
+                            {% set _ = failed_count.append(1) %}
+                        {% elif l.status == 'REMOTE_UNLOCK' %}
+                            {% set _ = remote_count.append(1) %}
+                        {% endif %}
+                    {% endfor %}
+
+                    <div class="kpi-card bento-card">
+                        <div class="kpi-icon-box blue">
+                            <i data-lucide="list-checks"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <div class="kpi-label">Tổng Lượt Sự Kiện</div>
+                            <div class="kpi-value" id="kpi-total-logs">{{ logs|length }}</div>
+                        </div>
+                    </div>
+
+                    <div class="kpi-card bento-card">
+                        <div class="kpi-icon-box green">
+                            <i data-lucide="shield-check"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <div class="kpi-label">Xác Thực 2FA Thành Công</div>
+                            <div class="kpi-value" id="kpi-success-logs">{{ success_count|length }}</div>
+                        </div>
+                    </div>
+
+                    <div class="kpi-card bento-card">
+                        <div class="kpi-icon-box red">
+                            <i data-lucide="shield-alert"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <div class="kpi-label">Cảnh Báo Lỗi / Thất Bại</div>
+                            <div class="kpi-value" id="kpi-failed-logs">{{ failed_count|length }}</div>
+                        </div>
+                    </div>
+
+                    <div class="kpi-card bento-card">
+                        <div class="kpi-icon-box purple">
+                            <i data-lucide="key-round"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <div class="kpi-label">Mở Cửa Từ Xa (Web)</div>
+                            <div class="kpi-value" id="kpi-remote-logs">{{ remote_count|length }}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Advanced Multi-Filter Bar -->
+                <div class="bento-card filter-card-bento">
+                    <div class="filter-header-bar">
+                        <div class="filter-title">
+                            <i data-lucide="filter"></i>
+                            <span>Bộ Lọc Lịch Sử Thông Minh</span>
+                        </div>
+                        <span class="filter-subtitle">Lọc theo khung ngày, số phòng, trạng thái xác thực</span>
+                    </div>
+
+                    <div class="filter-controls-grid">
+                        <div class="filter-field">
+                            <label><i data-lucide="calendar"></i> Từ ngày:</label>
+                            <input type="date" id="filter-date-from" class="input-filter">
+                        </div>
+
+                        <div class="filter-field">
+                            <label><i data-lucide="calendar"></i> Đến ngày:</label>
+                            <input type="date" id="filter-date-to" class="input-filter">
+                        </div>
+
+                        <div class="filter-field">
+                            <label><i data-lucide="door-closed"></i> Phòng trọ:</label>
+                            <select id="filter-room" class="select-filter">
+                                <option value="ALL">Tất cả các phòng</option>
+                                {% if rooms %}
+                                    {% for r in rooms %}
+                                        <option value="{{ r.room_number }}">{{ r.room_number }} (Tầng {{ r.floor }})</option>
+                                    {% endfor %}
+                                {% else %}
+                                    <option value="P101">Phòng 101</option>
+                                    <option value="P102">Phòng 102</option>
+                                    <option value="P201">Phòng 201</option>
+                                    <option value="P202">Phòng 202</option>
+                                {% endif %}
+                            </select>
+                        </div>
+
+                        <div class="filter-field">
+                            <label><i data-lucide="check-circle-2"></i> Trạng thái:</label>
+                            <select id="filter-status" class="select-filter">
+                                <option value="ALL">Tất cả trạng thái</option>
+                                <option value="SUCCESS">Thành công (SUCCESS)</option>
+                                <option value="FAILED">Thất bại / Sai vân tay (FAILED)</option>
+                                <option value="TIMEOUT">Hết giờ xác thực (TIMEOUT)</option>
+                                <option value="REMOTE_UNLOCK">Chủ trọ mở từ xa</option>
+                            </select>
+                        </div>
+
+                        <div class="filter-field search-field">
+                            <label><i data-lucide="search"></i> Từ khóa:</label>
+                            <input type="text" id="filter-search" class="input-filter" placeholder="Tìm tên cư dân, số phòng...">
+                        </div>
+
+                        <div class="filter-actions">
+                            <button type="button" class="btn-filter-apply" onclick="applyLogsFilter()">
+                                <i data-lucide="search"></i>
+                                <span>Lọc Ngay</span>
+                            </button>
+                            <button type="button" class="btn-filter-reset" onclick="resetLogsFilter()">
+                                <i data-lucide="rotate-ccw"></i>
+                                <span>Đặt Lại</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Logs Table Bento Card -->
+                <div class="bento-card">
+                    <div class="bento-card-header">
+                        <div class="header-title-group">
+                            <i data-lucide="database"></i>
+                            <h3>Nhật Ký Truy Vết Ra Vào Toàn Diện</h3>
+                        </div>
+                        <span class="header-action-tag" id="current-viewing-count">Đang hiển thị {{ logs|length }} bản ghi</span>
+                    </div>
+
+                    <div class="table-responsive-wrapper">
+                        <table class="bento-table" id="logs-main-table">
+                            <thead>
+                                <tr>
+                                    <th>MÃ #</th>
+                                    <th>THỜI GIAN</th>
+                                    <th>CƯ DÂN</th>
+                                    <th>PHÒNG</th>
+                                    <th>PHƯƠNG THỨC</th>
+                                    <th>TRẠNG THÁI</th>
+                                    <th>ĐỘ KHỚP AI</th>
+                                    <th>BẰNG CHỨNG HÌNH ẢNH</th>
+                                </tr>
+                            </thead>
+                            <tbody id="logs-tbody">
+                                {% if logs %}
+                                    {% for log in logs %}
+                                    <tr data-log-id="{{ log.id }}">
+                                        <td class="log-id-col">#{{ log.id }}</td>
+                                        <td class="log-time-col">
+                                            <div class="cell-time">
+                                                <i data-lucide="clock"></i>
+                                                <span>{{ log.time }}</span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="cell-resident-info">
+                                                {% if log.avatar_path %}
+                                                    {% set clean_avatar = log.avatar_path.replace('\\', '/').split('/')[-1] %}
+                                                    <img src="/proofs/{{ clean_avatar }}" class="cell-resident-avatar" alt="Avatar" onerror="this.src='/static/default_avatar.png'">
+                                                {% else %}
+                                                    <div class="cell-resident-avatar-placeholder">
+                                                        <i data-lucide="user"></i>
+                                                    </div>
+                                                {% endif %}
+                                                <div class="cell-resident-name-box">
+                                                    <span class="resident-title-name">{{ log.name }}</span>
+                                                    {% if log.user_id %}
+                                                        <span class="resident-sub-id">ID: {{ log.user_id }}</span>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="badge-room-tag">{{ log.room_number or 'Chưa rõ' }}</span>
+                                        </td>
+                                        <td>
+                                            <span class="badge-method-tag">{{ log.method or 'Khuôn mặt + Vân tay' }}</span>
+                                        </td>
+                                        <td>
+                                            {% if log.status == 'SUCCESS' %}
+                                                <span class="badge-status-pill success">
+                                                    <i data-lucide="check-circle-2"></i> Thành công
+                                                </span>
+                                            {% elif log.status == 'FAILED' %}
+                                                <span class="badge-status-pill danger">
+                                                    <i data-lucide="alert-triangle"></i> Sai vân tay
+                                                </span>
+                                            {% elif log.status == 'TIMEOUT' %}
+                                                <span class="badge-status-pill warning">
+                                                    <i data-lucide="clock"></i> Hết giờ quét
+                                                </span>
+                                            {% elif log.status == 'REMOTE_UNLOCK' %}
+                                                <span class="badge-status-pill info">
+                                                    <i data-lucide="key-round"></i> Mở từ xa
+                                                </span>
+                                            {% else %}
+                                                <span class="badge-status-pill success">
+                                                    <i data-lucide="check"></i> {{ log.status or 'Hoàn tất' }}
+                                                </span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if log.similarity_score and log.similarity_score > 0 %}
+                                                <div class="cell-similarity-box">
+                                                    <span class="similarity-score-text">{{ (log.similarity_score * 100)|round(1) }}%</span>
+                                                    <div class="similarity-mini-bar">
+                                                        <div class="similarity-mini-fill" style="width: {{ (log.similarity_score * 100)|round(1) }}%;"></div>
+                                                    </div>
+                                                </div>
+                                            {% else %}
+                                                <span class="text-muted">—</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if log.image_path %}
+                                                {% set clean_filename = log.image_path.replace('\\', '/').split('/')[-1] %}
+                                                {% set clean_avatar_fn = log.avatar_path.replace('\\', '/').split('/')[-1] if log.avatar_path else '' %}
+                                                <button class="btn-table-action view-proof" 
+                                                        onclick="openSplitComparisonLightbox('{{ log.id }}', '{{ log.name }}', '{{ log.room_number or '' }}', '{{ log.time }}', '/proofs/{{ clean_filename }}', '{{ '/proofs/' + clean_avatar_fn if clean_avatar_fn else '' }}', '{{ log.status }}', '{{ (log.similarity_score * 100)|round(1) if log.similarity_score is not none else '' }}')">
+                                                    <i data-lucide="split"></i>
+                                                    <span>Đối chiếu</span>
+                                                </button>
+                                            {% else %}
+                                                <span class="btn-empty-tag">Không có ảnh</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                {% else %}
+                                    <tr id="empty-row-placeholder">
+                                        <td colspan="8" class="text-center-empty">
+                                            <i data-lucide="inbox"></i>
+                                            <p>Chưa có lượt ra vào nào được ghi nhận trong cơ sở dữ liệu.</p>
+                                        </td>
+                                    </tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+{% endblock %}
+
+{% block modals %}
+    <!-- ========================================================================= -->
+    <!-- MODAL 1: SPLIT COMPARISON LIGHTBOX (ĐỐI CHIẾU ẢNH GỐC VS ẢNH BẰNG CHỨNG) -->
+    <!-- ========================================================================= -->
+    <div id="split-comparison-modal" class="bento-modal-backdrop" onclick="closeSplitComparisonLightbox()">
+        <div class="split-lightbox-card" onclick="event.stopPropagation()">
+            <div class="split-lightbox-header">
+                <div class="lightbox-title-box">
+                    <i data-lucide="scan-face"></i>
+                    <div>
+                        <h3 id="lightbox-title">Đối Chiếu Bằng Chứng Xác Thực 2FA #ID</h3>
+                        <span id="lightbox-subtitle" class="lightbox-subtitle">So sánh khuôn mặt đã đăng ký và ảnh camera an ninh thời gian thực</span>
+                    </div>
+                </div>
+                <button class="btn-close-modal" onclick="closeSplitComparisonLightbox()">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <div class="split-lightbox-body">
+                <!-- Cột Trái: Ảnh Đăng Ký Gốc -->
+                <div class="comparison-column registered-col">
+                    <div class="column-header">
+                        <i data-lucide="shield-check"></i>
+                        <span>Ảnh Đăng Ký Ban Đầu (Avatar)</span>
+                    </div>
+                    <div class="image-wrapper">
+                        <img id="lightbox-registered-avatar" src="" alt="Ảnh đăng ký" onerror="this.src='/static/default_avatar.png'">
+                        <div class="image-overlay-badge badge-registered">Hồ sơ xác thực</div>
+                    </div>
+                    <div class="column-details">
+                        <div class="detail-row">
+                            <span>Cư dân:</span>
+                            <strong id="lightbox-resident-name">—</strong>
+                        </div>
+                        <div class="detail-row">
+                            <span>Phòng ở:</span>
+                            <strong id="lightbox-resident-room">—</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cột Giữa: Chỉ Số AI Phân Tích -->
+                <div class="comparison-center-ai">
+                    <div class="ai-match-ring">
+                        <span class="ai-score-number" id="lightbox-ai-score">—</span>
+                        <span class="ai-score-label">Độ Khớp AI</span>
+                    </div>
+                    <div class="ai-status-tag" id="lightbox-ai-status">
+                        <i data-lucide="check-circle-2"></i>
+                        <span>XÁC THỰC HỢP LỆ</span>
+                    </div>
+                    <div class="ai-biometric-details">
+                        <div class="biometric-check-item success">
+                            <i data-lucide="check"></i>
+                            <span>Face Vector Match</span>
+                        </div>
+                        <div class="biometric-check-item success">
+                            <i data-lucide="check"></i>
+                            <span>AS608 Fingerprint Match</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cột Phải: Ảnh Chụp Bằng Chứng Lúc Ra Vào -->
+                <div class="comparison-column proof-col">
+                    <div class="column-header">
+                        <i data-lucide="camera"></i>
+                        <span>Ảnh Camera Chụp Lúc Mở Cửa</span>
+                    </div>
+                    <div class="image-wrapper">
+                        <img id="lightbox-proof-image" src="" alt="Ảnh bằng chứng" onerror="this.src='/static/default_avatar.png'">
+                        <div class="image-overlay-badge badge-proof">Camera chụp thực tế</div>
+                    </div>
+                    <div class="column-details">
+                        <div class="detail-row">
+                            <span>Thời điểm chụp:</span>
+                            <strong id="lightbox-proof-time">—</strong>
+                        </div>
+                        <div class="detail-row">
+                            <span>Trạng thái:</span>
+                            <strong id="lightbox-proof-status" class="text-success">Thành công</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="split-lightbox-footer">
+                <div class="footer-note">
+                    <i data-lucide="info"></i>
+                    <span>Ảnh bằng chứng được lưu trữ cục bộ bảo mật và mã hóa thời gian chụp theo chuẩn ISO 8601.</span>
+                </div>
+                <button class="btn-card-action" onclick="closeSplitComparisonLightbox()">
+                    <span>Đóng Đối Chiếu</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL 2: ĐỒNG BỘ DỮ LIỆU GOOGLE SHEETS WEBHOOK -->
+    <!-- ========================================================================= -->
+    <div id="sheets-modal" class="bento-modal-backdrop" onclick="closeSheetsSyncModal()">
+        <div class="wizard-modal-card" style="max-width: 540px;" onclick="event.stopPropagation()">
+            <div class="wizard-header">
+                <div class="wizard-header-title">
+                    <i data-lucide="sheet"></i>
+                    <div>
+                        <h3>Đồng Bộ Dữ Liệu Lên Google Sheets</h3>
+                        <p>Tự động đẩy toàn bộ lịch sử ra vào sang Google Sheets của Chủ trọ</p>
+                    </div>
+                </div>
+                <button class="btn-close-modal" onclick="closeSheetsSyncModal()">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <div class="wizard-step-body" style="padding: 24px;">
+                <p style="font-size: 13.5px; color: #94a3b8; line-height: 1.6; margin-bottom: 16px;">
+                    Bạn có thể tự động đồng bộ toàn bộ bảng nhật ký ra vào này vào trang tính Google Sheets của bạn thông qua Google Apps Script Webhook.
+                </p>
+
+                <div class="form-input-group" style="margin-bottom: 16px;">
+                    <label>Google Apps Script Webhook URL:</label>
+                    <input type="url" id="sheets-webhook-url" class="wizard-input" placeholder="https://script.google.com/macros/s/.../exec">
+                    <small style="color: #64748b; font-size: 12px; margin-top: 4px; display: block;">Nhập đường dẫn Webhook URL đã triển khai (Deploy as Web App) từ Google Sheets.</small>
+                </div>
+
+                <div style="background: rgba(30, 41, 59, 0.5); border: 1px dashed rgba(255,255,255,0.1); border-radius: 8px; padding: 14px; font-size: 13px; color: #94a3b8; line-height: 1.5;">
+                    💡 <strong>Cách khác nhanh hơn:</strong> Bấm nút <strong>"Xuất CSV (Excel UTF-8)"</strong> ở thanh công cụ phía trên. File CSV được mã hóa UTF-8 BOM chuẩn, mở ngay trong Excel hoặc kéo thả vào Google Sheets không lo lỗi font tiếng Việt!
+                </div>
+
+                <div id="sheets-sync-status" style="margin-top: 16px; display: none;"></div>
+            </div>
+
+            <div class="wizard-footer">
+                <button type="button" class="btn-wizard-prev" onclick="closeSheetsSyncModal()">Hủy Bỏ</button>
+                <button type="button" class="btn-wizard-next" onclick="executeGoogleSheetsSync()">
+                    <i data-lucide="cloud-upload"></i>
+                    <span>Bắt Đầu Đồng Bộ</span>
+                </button>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script>
+        // =========================================================================
+        // SPLIT COMPARISON LIGHTBOX LOGIC
+        // =========================================================================
+        function openSplitComparisonLightbox(logId, name, room, time, proofImg, avatarImg, status, score) {
+            document.getElementById('lightbox-title').innerText = `Đối Chiếu Bằng Chứng Xác Thực 2FA #${logId}`;
+            document.getElementById('lightbox-resident-name').innerText = name || 'Chưa rõ';
+            document.getElementById('lightbox-resident-room').innerText = room || 'Chưa rõ';
+            document.getElementById('lightbox-proof-time').innerText = time || 'Chưa rõ';
+
+            const avatarEl = document.getElementById('lightbox-registered-avatar');
+            avatarEl.src = avatarImg ? avatarImg : '/static/default_avatar.png';
+
+            const proofEl = document.getElementById('lightbox-proof-image');
+            proofEl.src = proofImg ? proofImg : '/static/default_avatar.png';
+
+            const scoreEl = document.getElementById('lightbox-ai-score');
+            scoreEl.innerText = score ? `${score}%` : '—';
+
+            const statusEl = document.getElementById('lightbox-proof-status');
+            const aiStatusEl = document.getElementById('lightbox-ai-status');
+
+            if (status === 'SUCCESS') {
+                statusEl.innerText = 'Thành công (Đã mở cửa)';
+                statusEl.className = 'text-success';
+                aiStatusEl.className = 'ai-status-tag success';
+                aiStatusEl.innerHTML = '<i data-lucide="check-circle-2"></i><span>XÁC THỰC HỢP LỆ</span>';
+            } else if (status === 'FAILED') {
+                statusEl.innerText = 'Cảnh báo: Sai vân tay';
+                statusEl.className = 'text-danger';
+                aiStatusEl.className = 'ai-status-tag danger';
+                aiStatusEl.innerHTML = '<i data-lucide="alert-triangle"></i><span>SAI VÂN TAY</span>';
+            } else if (status === 'TIMEOUT') {
+                statusEl.innerText = 'Cảnh báo: Hết giờ quét';
+                statusEl.className = 'text-warning';
+                aiStatusEl.className = 'ai-status-tag warning';
+                aiStatusEl.innerHTML = '<i data-lucide="clock"></i><span>HẾT GIỜ QUÉT</span>';
+            } else if (status === 'REMOTE_UNLOCK') {
+                statusEl.innerText = 'Mở từ xa qua Web';
+                statusEl.className = 'text-info';
+                aiStatusEl.className = 'ai-status-tag info';
+                aiStatusEl.innerHTML = '<i data-lucide="key-round"></i><span>MỞ TỪ XA</span>';
+            }
+
+            const modal = document.getElementById('split-comparison-modal');
+            modal.classList.add('show');
+            lucide.createIcons();
+        }
+
+        function closeSplitComparisonLightbox() {
+            const modal = document.getElementById('split-comparison-modal');
+            if (modal) modal.classList.remove('show');
+        }
+
+        // =========================================================================
+        // GOOGLE SHEETS SYNC MODAL LOGIC
+        // =========================================================================
+        function openSheetsSyncModal() {
+            const modal = document.getElementById('sheets-modal');
+            if (modal) modal.classList.add('show');
+            lucide.createIcons();
+        }
+
+        function closeSheetsSyncModal() {
+            const modal = document.getElementById('sheets-modal');
+            if (modal) modal.classList.remove('show');
+        }
+
+        function executeGoogleSheetsSync() {
+            const webhookUrl = document.getElementById('sheets-webhook-url').value.trim();
+            const statusDiv = document.getElementById('sheets-sync-status');
+
+            if (!webhookUrl) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Thiếu Webhook URL',
+                    text: 'Vui lòng nhập đường dẫn Webhook URL từ Google Apps Script của bạn!',
+                    background: '#121826',
+                    color: '#fff',
+                    confirmButtonColor: '#3b82f6'
+                });
+                return;
+            }
+
+            statusDiv.style.display = 'block';
+            statusDiv.innerHTML = '<span style="color: #38bdf8;">⏳ Đang đồng bộ dữ liệu lên Google Sheets...</span>';
+
+            fetch('/api/sync_google_sheets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ webhook_url: webhookUrl })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    statusDiv.innerHTML = `<span style="color: #4ade80; font-weight: 600;">✅ ${data.message}</span>`;
+                } else {
+                    statusDiv.innerHTML = `<span style="color: #f87171; font-weight: 600;">❌ ${data.message}</span>`;
+                }
+            })
+            .catch(err => {
+                statusDiv.innerHTML = `<span style="color: #f87171;">❌ Lỗi kết nối: ${err.message}</span>`;
+            });
+        }
+
+        // =========================================================================
+        // MULTI-FILTER AJAX LOGIC
+        // =========================================================================
+        function applyLogsFilter() {
+            const startDate = document.getElementById('filter-date-from').value;
+            const endDate = document.getElementById('filter-date-to').value;
+            const room = document.getElementById('filter-room').value;
+            const status = document.getElementById('filter-status').value;
+            const search = document.getElementById('filter-search').value.trim();
+
+            const params = new URLSearchParams();
+            if (startDate) params.append('start_date', startDate);
+            if (endDate) params.append('end_date', endDate);
+            if (room && room !== 'ALL') params.append('room', room);
+            if (status && status !== 'ALL') params.append('status', status);
+            if (search) params.append('search', search);
+
+            const tbody = document.getElementById('logs-tbody');
+            tbody.innerHTML = `<tr><td colspan="8" class="text-center-empty"><p>⏳ Đang lọc dữ liệu...</p></td></tr>`;
+
+            fetch(`/api/logs/filter?${params.toString()}`)
+            .then(res => res.json())
+            .then(logs => {
+                renderFilteredLogs(logs);
+            })
+            .catch(err => {
+                console.error("Lỗi lọc nhật ký:", err);
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center-empty text-danger"><p>Lỗi tải dữ liệu!</p></td></tr>`;
+            });
+        }
+
+        function resetLogsFilter() {
+            document.getElementById('filter-date-from').value = '';
+            document.getElementById('filter-date-to').value = '';
+            document.getElementById('filter-room').value = 'ALL';
+            document.getElementById('filter-status').value = 'ALL';
+            document.getElementById('filter-search').value = '';
+            applyLogsFilter();
+        }
+
+        function renderFilteredLogs(logs) {
+            const tbody = document.getElementById('logs-tbody');
+            const viewCountEl = document.getElementById('current-viewing-count');
+            if (viewCountEl) viewCountEl.innerText = `Đang hiển thị ${logs.length} bản ghi`;
+
+            if (!logs || logs.length === 0) {
+                tbody.innerHTML = `
+                    <tr id="empty-row-placeholder">
+                        <td colspan="8" class="text-center-empty">
+                            <i data-lucide="inbox"></i>
+                            <p>Không tìm thấy bản ghi nào phù hợp với điều kiện lọc.</p>
+                        </td>
+                    </tr>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            let html = '';
+            logs.forEach(log => {
+                const proofFilename = log.image_path ? log.image_path.replace(/\\/g, '/').split('/').pop() : '';
+                const avatarFilename = log.avatar_path ? log.avatar_path.replace(/\\/g, '/').split('/').pop() : '';
+                const proofUrl = proofFilename ? `/proofs/${proofFilename}` : '';
+                const avatarUrl = avatarFilename ? `/proofs/${avatarFilename}` : '';
+                const score = (log.similarity_score !== null && log.similarity_score !== undefined) ? (log.similarity_score * 100).toFixed(1) : '';
+
+                let statusBadge = '';
+                if (log.status === 'SUCCESS') {
+                    statusBadge = '<span class="badge-status-pill success"><i data-lucide="check-circle-2"></i> Thành công</span>';
+                } else if (log.status === 'FAILED') {
+                    statusBadge = '<span class="badge-status-pill danger"><i data-lucide="alert-triangle"></i> Sai vân tay</span>';
+                } else if (log.status === 'TIMEOUT') {
+                    statusBadge = '<span class="badge-status-pill warning"><i data-lucide="clock"></i> Hết giờ</span>';
+                } else if (log.status === 'REMOTE_UNLOCK') {
+                    statusBadge = '<span class="badge-status-pill info"><i data-lucide="key-round"></i> Mở từ xa</span>';
+                } else {
+                    statusBadge = `<span class="badge-status-pill success"><i data-lucide="check"></i> ${log.status || 'Hoàn tất'}</span>`;
+                }
+
+                const avatarHtml = avatarUrl ? 
+                    `<img src="${avatarUrl}" class="cell-resident-avatar" alt="Avatar" onerror="this.src='/static/default_avatar.png'">` :
+                    `<div class="cell-resident-avatar-placeholder"><i data-lucide="user"></i></div>`;
+
+                const similarityHtml = log.similarity_score && log.similarity_score > 0 ?
+                    `<div class="cell-similarity-box">
+                        <span class="similarity-score-text">${(log.similarity_score * 100).toFixed(1)}%</span>
+                        <div class="similarity-mini-bar">
+                            <div class="similarity-mini-fill" style="width: ${(log.similarity_score * 100).toFixed(1)}%;"></div>
+                        </div>
+                    </div>` : '<span class="text-muted">—</span>';
+
+                const proofActionHtml = proofUrl ?
+                    `<button class="btn-table-action view-proof" onclick="openSplitComparisonLightbox('${log.id}', '${log.name}', '${log.room_number || ''}', '${log.time}', '${proofUrl}', '${avatarUrl}', '${log.status}', '${score}')">
+                        <i data-lucide="split"></i>
+                        <span>Đối chiếu</span>
+                    </button>` : '<span class="btn-empty-tag">Không có ảnh</span>';
+
+                html += `
+                    <tr data-log-id="${log.id}">
+                        <td class="log-id-col">#${log.id}</td>
+                        <td class="log-time-col">
+                            <div class="cell-time">
+                                <i data-lucide="clock"></i>
+                                <span>${log.time}</span>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="cell-resident-info">
+                                ${avatarHtml}
+                                <div class="cell-resident-name-box">
+                                    <span class="resident-title-name">${log.name}</span>
+                                    ${log.user_id ? `<span class="resident-sub-id">ID: ${log.user_id}</span>` : ''}
+                                </div>
+                            </div>
+                        </td>
+                        <td><span class="badge-room-tag">${log.room_number || 'Chưa rõ'}</span></td>
+                        <td><span class="badge-method-tag">${log.method || 'Khuôn mặt + Vân tay'}</span></td>
+                        <td>${statusBadge}</td>
+                        <td>${similarityHtml}</td>
+                        <td>${proofActionHtml}</td>
+                    </tr>
+                `;
+            });
+
+            tbody.innerHTML = html;
+            lucide.createIcons();
+        }
+    </script>
+{% endblock %}

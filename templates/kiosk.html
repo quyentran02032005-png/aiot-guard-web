@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kiosk Ra Vào 2FA - Nhà Trọ Thông Minh</title>
+    <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+    <!-- Local Vendor Libraries (Chạy Offline 100% mượt mà trên mạng LAN nội bộ) -->
+    <script src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='vendor/socket.io.min.js') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="kiosk-body">
+
+    <!-- Header Kiosk -->
+    <header class="kiosk-header">
+        <div class="kiosk-brand">
+            <div class="kiosk-logo-shield">
+                <i data-lucide="shield-check"></i>
+            </div>
+            <div>
+                <h1 class="kiosk-title">AIoT 2FA Smart Access Terminal</h1>
+                <div class="kiosk-subtitle">Hệ Thống Kiểm Soát Ra Vào Khu Trọ Thông Minh</div>
+            </div>
+        </div>
+        <div class="kiosk-clock-box">
+            <div id="kiosk-clock" class="kiosk-clock">--:--:--</div>
+            <div id="kiosk-date" class="kiosk-date">--/--/----</div>
+        </div>
+        <div class="kiosk-top-actions" style="display: flex; align-items: center; gap: 10px;">
+            <button type="button" id="btn-browser-cam-toggle" class="btn-kiosk-admin" onclick="toggleBrowserCamera()" style="background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.4); color: #34d399; cursor: pointer;" title="Dùng Webcam của trình duyệt (cần thiết khi chạy Web Online/Cloud)">
+                <i data-lucide="camera"></i>
+                <span id="browser-cam-label">Bật Webcam Trình Duyệt</span>
+            </button>
+            <a href="/download" class="btn-kiosk-admin" title="Tải về hệ thống & xem hướng dẫn">
+                <i data-lucide="download-cloud"></i>
+                <span>Tải Về</span>
+            </a>
+            <a href="/login" class="btn-kiosk-admin" title="Cổng dành cho Chủ trọ quản lý">
+                <i data-lucide="lock"></i>
+                <span>Chủ Trọ</span>
+            </a>
+        </div>
+    </header>
+
+    <!-- Main Kiosk Layout: Camera Stream & 3-Step Live Stepper -->
+    <main class="kiosk-main">
+        <!-- Khung Camera AI Trực Tiếp (70% diện tích) -->
+        <div class="kiosk-camera-card">
+            <div class="kiosk-video-container">
+                <img src="/video_feed" alt="Live Camera" class="kiosk-video-feed">
+                
+                <!-- HUD Overlay công nghệ cao -->
+                <div class="kiosk-hud-overlay">
+                    <div class="hud-corner top-left"></div>
+                    <div class="hud-corner top-right"></div>
+                    <div class="hud-corner bottom-left"></div>
+                    <div class="hud-corner bottom-right"></div>
+                    
+                    <div class="hud-scanning-line" id="kiosk-scan-line"></div>
+                    
+                    <div class="hud-badge-status">
+                        <span class="hud-dot live"></span>
+                        <span class="hud-text">AI VISION LIVE • 30 FPS</span>
+                    </div>
+
+                    <div class="hud-target-box" id="kiosk-target-box">
+                        <div class="hud-reticle"></div>
+                    </div>
+                </div>
+
+                <!-- Overlay Thông Báo Chào Mừng Khi Mở Cửa Thành Công -->
+                <div class="kiosk-welcome-overlay" id="kiosk-welcome-overlay" style="display: none;">
+                    <div class="welcome-card">
+                        <div class="welcome-avatar-wrapper">
+                            <img id="kiosk-welcome-avatar" src="" alt="Avatar" class="welcome-avatar">
+                            <div class="welcome-check-badge">
+                                <i data-lucide="check"></i>
+                            </div>
+                        </div>
+                        <div class="welcome-text-title" id="kiosk-welcome-greeting">XIN CHÀO CƯ DÂN</div>
+                        <div class="welcome-name" id="kiosk-welcome-name">Nguyễn Văn A</div>
+                        <div class="welcome-room" id="kiosk-welcome-room">Phòng 101</div>
+                        <div class="welcome-door-status">
+                            <i data-lucide="unlock"></i>
+                            <span>CHỐT CỬA ĐÃ MỞ (3.5 GIÂY)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Overlay Cảnh Báo Khi Sai Vân Tay Hoặc Quá Giờ -->
+                <div class="kiosk-alert-overlay" id="kiosk-alert-overlay" style="display: none;">
+                    <div class="kiosk-alert-card" id="kiosk-alert-card">
+                        <div class="kiosk-alert-icon">
+                            <i data-lucide="alert-triangle"></i>
+                        </div>
+                        <div class="kiosk-alert-title" id="kiosk-alert-title">XÁC THỰC THẤT BẠI</div>
+                        <div class="kiosk-alert-desc" id="kiosk-alert-desc">Vân tay không khớp với khuôn mặt! Cửa không mở.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer thông tin dưới video -->
+            <div class="kiosk-camera-footer">
+                <div class="kiosk-helper-tip">
+                    <i data-lucide="info"></i>
+                    <span>Cư dân đứng thẳng trước camera, sau khi nhận diện khuôn mặt hãy đặt ngón tay lên cảm biến AS608.</span>
+                </div>
+                <div class="kiosk-device-health">
+                    <span class="status-indicator online"></span>
+                    <span>Cảm biến AS608 & Servo: Trực tuyến</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cột Phải: 3 Stepper Cards Theo Dõi Tiến Trình Xác Thực 2FA -->
+        <aside class="kiosk-stepper-panel">
+            <div class="stepper-panel-header">
+                <div class="stepper-header-title">
+                    <i data-lucide="shield-alert"></i>
+                    <span>QUY TRÌNH XÁC THỰC 2 LỚP</span>
+                </div>
+                <div class="stepper-mode-tag">2FA BIO-GUARD</div>
+            </div>
+
+            <div class="kiosk-steps-container">
+                <!-- BƯỚC 1: QUÉT KHUÔN MẶT -->
+                <div class="kiosk-step-card active" id="kiosk-step-1">
+                    <div class="step-card-indicator">
+                        <span class="step-num">1</span>
+                        <div class="step-pulse"></div>
+                    </div>
+                    <div class="step-card-content">
+                        <div class="step-card-badge" id="step-1-badge">ĐANG QUÉT MẶT</div>
+                        <div class="step-card-title">Nhận Diện Khuôn Mặt AI</div>
+                        <div class="step-card-desc" id="step-1-desc">Vui lòng nhìn thẳng vào camera cửa ra vào.</div>
+                    </div>
+                    <div class="step-card-icon">
+                        <i data-lucide="scan-face"></i>
+                    </div>
+                </div>
+
+                <div class="step-connector-line" id="step-line-1"></div>
+
+                <!-- BƯỚC 2: QUÉT VÂN TAY AS608 -->
+                <div class="kiosk-step-card" id="kiosk-step-2">
+                    <div class="step-card-indicator">
+                        <span class="step-num">2</span>
+                        <div class="step-pulse"></div>
+                    </div>
+                    <div class="step-card-content">
+                        <div class="step-card-badge" id="step-2-badge">CHỜ VÂN TAY</div>
+                        <div class="step-card-title">Xác Thực Vân Tay AS608</div>
+                        <div class="step-card-desc" id="step-2-desc">Chạm ngón tay đã đăng ký lên mặt kính cảm biến quang học.</div>
+                        <div class="kiosk-timer-bar" id="kiosk-timer-bar" style="display: none;">
+                            <div class="timer-fill" id="kiosk-timer-fill"></div>
+                            <span class="timer-label" id="kiosk-timer-label">20s</span>
+                        </div>
+                        <button id="btn-kiosk-cancel" class="btn-kiosk-cancel" onclick="cancelKioskAuth()" style="display: none; margin-top: 10px; padding: 6px 14px; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); border-radius: 8px; color: #f87171; font-weight: 600; font-size: 12px; cursor: pointer; align-items: center; gap: 6px;">
+                            <i data-lucide="x-circle" style="width: 14px; height: 14px;"></i>
+                            <span>Hủy / Quét lại</span>
+                        </button>
+                        <!-- Nút mô phỏng vân tay khi chạy Cloud/Demo không có phần cứng ESP32 -->
+                        <div id="kiosk-virtual-fp-box" style="display: none; margin-top: 10px; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" onclick="triggerVirtualFingerprint('match')" style="padding: 7px 12px; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.45); border-radius: 8px; color: #34d399; font-weight: 700; font-size: 12px; cursor: pointer;">
+                                ✔ Chạm Vân Tay (Demo)
+                            </button>
+                            <button type="button" onclick="triggerVirtualFingerprint('mismatch')" style="padding: 7px 12px; background: rgba(245, 158, 11, 0.18); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 8px; color: #fbbf24; font-weight: 600; font-size: 12px; cursor: pointer;">
+                                ✖ Thử Sai Vân Tay
+                            </button>
+                        </div>
+                    </div>
+                    <div class="step-card-icon">
+                        <i data-lucide="fingerprint"></i>
+                    </div>
+                </div>
+
+                <div class="step-connector-line" id="step-line-2"></div>
+
+                <!-- BƯỚC 3: MỞ KHÓA CỬA -->
+                <div class="kiosk-step-card" id="kiosk-step-3">
+                    <div class="step-card-indicator">
+                        <span class="step-num">3</span>
+                        <div class="step-pulse"></div>
+                    </div>
+                    <div class="step-card-content">
+                        <div class="step-card-badge" id="step-3-badge">CHỐT KHÓA</div>
+                        <div class="step-card-title">Mở Chốt Cửa Tự Động</div>
+                        <div class="step-card-desc" id="step-3-desc">Chốt Servo xoay 90° mở cửa đón cư dân và tự động khóa lại.</div>
+                    </div>
+                    <div class="step-card-icon">
+                        <i data-lucide="door-open"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Box Trợ Giúp & Gọi Khẩn Cấp -->
+            <div class="kiosk-emergency-card">
+                <div class="emergency-icon">
+                    <i data-lucide="phone-call"></i>
+                </div>
+                <div class="emergency-info">
+                    <div class="emergency-title">Hỗ Trợ Khẩn Cấp / Khách Thăm</div>
+                    <div class="emergency-desc">Quên vân tay hoặc khách đến giao hàng?</div>
+                    <div class="emergency-phone">Hotline Chủ Trọ: 0987.654.321</div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script>
+        lucide.createIcons();
+        // Cập nhật đồng hồ Kiosk chính xác từng giây
+        function updateKioskClock() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('vi-VN', { hour12: false });
+            const dateStr = now.toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit' });
+            const clockEl = document.getElementById('kiosk-clock');
+            const dateEl = document.getElementById('kiosk-date');
+            if (clockEl) clockEl.innerText = timeStr;
+            if (dateEl) dateEl.innerText = dateStr;
+        }
+        setInterval(updateKioskClock, 1000);
+        updateKioskClock();
+
+        // Báo cho Server biết Kiosk cửa khách thuê đang mở để kích hoạt chế độ Quét Mở Cửa 2FA
+        if (typeof socket !== 'undefined' && socket) {
+            socket.emit('kiosk_online');
+            socket.on('connect', () => {
+                socket.emit('kiosk_online');
+            });
+        }
+    </script>
+</body>
+</html>

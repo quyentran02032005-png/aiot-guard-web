@@ -1,0 +1,686 @@
+{% extends 'base.html' %}
+
+{% block title %}Hồ Sơ Cư Dân Theo Phòng - AIoT Security Dashboard{% endblock %}
+
+{% block breadcrumbs %}
+<div class="topbar-breadcrumbs">
+    <span>Hệ Thống</span>
+    <i data-lucide="chevron-right"></i>
+    <span class="current">Quản Lý Hồ Sơ Theo Từng Phòng</span>
+</div>
+{% endblock %}
+
+{% block topbar_actions %}
+<a href="/?enroll=true" class="btn-card-action">
+    <i data-lucide="user-plus"></i>
+    <span>➕ Đăng Ký Cư Dân Mới</span>
+</a>
+{% endblock %}
+
+{% block content %}
+                <!-- Header KPI Stats Cards -->
+                <div class="bento-row kpi-grid">
+                    <div class="kpi-card bento-card">
+                        <div class="kpi-icon-box blue">
+                            <i data-lucide="users"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <div class="kpi-label">Tổng Cư Dân Đã Đăng Ký</div>
+                            <div class="kpi-value">{{ residents|length }} <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">người</span></div>
+                        </div>
+                    </div>
+
+                    <div class="kpi-card bento-card">
+                        <div class="kpi-icon-box green">
+                            <i data-lucide="door-open"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <div class="kpi-label">Số Phòng Đang Có Người Ở</div>
+                            {% set occupied_count = 0 %}
+                            {% for rm in rooms %}
+                                {% if rm.occupant_count > 0 %}
+                                    {% set occupied_count = occupied_count + 1 %}
+                                {% endif %}
+                            {% endfor %}
+                            <div class="kpi-value">{{ occupied_count }} <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">/ {{ rooms|length }} phòng</span></div>
+                        </div>
+                    </div>
+
+                    <div class="kpi-card bento-card">
+                        <div class="kpi-icon-box amber">
+                            <i data-lucide="shield-check"></i>
+                        </div>
+                        <div class="kpi-info">
+                            <div class="kpi-label">Cư Dân Được Cấp Quyền Mở Cửa</div>
+                            {% set active_count = 0 %}
+                            {% for r in residents %}
+                                {% if r.is_active == 1 or r.is_active is none %}
+                                    {% set active_count = active_count + 1 %}
+                                {% endif %}
+                            {% endfor %}
+                            <div class="kpi-value">{{ active_count }} <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">/ {{ residents|length }}</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MAIN BENTO: SƠ ĐỒ CHỌN PHÒNG & THÔNG TIN CƯ DÂN -->
+                <div class="room-selection-bento bento-card" style="margin-top: 10px;">
+                    <!-- Header Section with Floor Filter, Search, and View Switcher -->
+                    <div class="room-selection-header">
+                        <div class="room-nav-title">
+                            <div class="card-header-icon blue" style="width: 38px; height: 38px;">
+                                <i data-lucide="home"></i>
+                            </div>
+                            <div>
+                                <h3 style="font-size: 16px; font-weight: 800; color: #fff; margin: 0;">Sơ Đồ Phòng Trọ & Danh Sách Cư Dân</h3>
+                                <p style="font-size: 12px; color: var(--text-muted); margin: 2px 0 0 0;">Nhấn chọn phòng để xem hồ sơ cư dân ở phòng đó, hoặc chuyển sang bảng tổng hợp</p>
+                            </div>
+                        </div>
+
+                        <!-- Floor Filter Pills -->
+                        <div class="floor-filter-pills" id="floor-filters">
+                            <button class="btn-floor-pill active" onclick="filterFloor('all', this)">Tất cả ({{ rooms|length }})</button>
+                            <button class="btn-floor-pill" onclick="filterFloor('1', this)">Tầng 1</button>
+                            <button class="btn-floor-pill" onclick="filterFloor('2', this)">Tầng 2</button>
+                            <button class="btn-floor-pill" onclick="filterFloor('3', this)">Tầng 3</button>
+                        </div>
+
+                        <!-- Header Controls: View Switcher & Search Box -->
+                        <div class="header-actions" style="gap: 10px;">
+                            <div class="view-toggle-buttons">
+                                <button class="btn-toggle-view active" id="btn-view-rooms" onclick="setResidentsViewMode('rooms')">
+                                    <i data-lucide="layout-grid"></i>
+                                    <span>Theo Phòng</span>
+                                </button>
+                                <button class="btn-toggle-view" id="btn-view-table" onclick="setResidentsViewMode('table')">
+                                    <i data-lucide="table"></i>
+                                    <span>Bảng Tổng Hợp</span>
+                                </button>
+                            </div>
+
+                            <div class="search-input-box">
+                                <i data-lucide="search"></i>
+                                <input type="text" id="resident-search-input" placeholder="Tìm tên, phòng, SĐT, CCCD..." onkeyup="searchResidentsUnified()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 1. CHẾ ĐỘ XEM THEO TỪNG PHÒNG (ROOM-CENTRIC VIEW) -->
+                    <div id="room-centric-view-container">
+                        <!-- Room Selector Tabs Grid -->
+                        <div class="room-tabs-track" id="room-tabs-track">
+                            {% for rm in rooms %}
+                                <div class="room-tab-card {{ 'active' if loop.first else '' }}" 
+                                     id="room-tab-{{ loop.index0 }}"
+                                     data-floor="{{ rm.floor }}"
+                                     data-room-name="{{ rm.room_number }}"
+                                     data-occupants="{% for occ in rm.occupants %}{{ occ.name|lower }} {{ occ.phone or '' }} {{ occ.cccd or '' }} {% endfor %}{{ rm.room_number|lower }}"
+                                     onclick="selectRoomTab({{ loop.index0 }}, '{{ rm.room_number }}')">
+                                    <div class="room-tab-top">
+                                        <span class="room-tab-number">{{ rm.room_number }}</span>
+                                        <span class="room-tab-badge {{ 'full' if rm.status == 'FULL' else ('available' if rm.status == 'AVAILABLE' else 'empty') }}">
+                                            {{ rm.occupant_count }}/{{ rm.max_capacity }} {{ 'Đầy' if rm.status == 'FULL' else ('Còn chỗ' if rm.status == 'AVAILABLE' else 'Trống') }}
+                                        </span>
+                                    </div>
+                                    <div class="room-tab-floor">
+                                        Tầng {{ rm.floor }} • {{ rm.occupant_count }} cư dân
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+
+                        <!-- Room Showcase Details Panels -->
+                        <div style="margin-top: 24px;">
+                            {% for rm in rooms %}
+                                <div class="room-showcase-panel {{ 'active' if loop.first else '' }}" id="room-panel-{{ loop.index0 }}">
+                                    <!-- Showcase Banner -->
+                                    <div class="showcase-banner">
+                                        <div class="showcase-title-area">
+                                            <div class="showcase-icon-box">
+                                                <i data-lucide="door-open"></i>
+                                            </div>
+                                            <div>
+                                                <div class="showcase-room-name">
+                                                    {{ rm.room_number }}
+                                                    <span style="font-size: 13px; font-weight: 500; color: var(--text-muted); margin-left: 8px;">
+                                                        ({{ rm.description or 'Phòng trọ tiêu chuẩn' }})
+                                                    </span>
+                                                </div>
+                                                <div class="showcase-meta-tags">
+                                                    <span class="showcase-tag capacity">
+                                                        <i data-lucide="users"></i> {{ rm.occupant_count }} / {{ rm.max_capacity }} người
+                                                    </span>
+                                                    <span class="showcase-tag {{ 'status-full' if rm.status == 'FULL' else ('status-avail' if rm.status == 'AVAILABLE' else 'status-empty') }}">
+                                                        {{ 'Đầy phòng' if rm.status == 'FULL' else ('Còn chỗ trống' if rm.status == 'AVAILABLE' else 'Phòng đang trống') }}
+                                                    </span>
+                                                    <span class="showcase-tag" style="background: rgba(255,255,255,0.06); color: var(--text-secondary);">
+                                                        <i data-lucide="layers"></i> Tầng {{ rm.floor }}
+                                                    </span>
+                                                    {% if rm.price %}
+                                                    <span class="showcase-tag" style="background: rgba(245,158,11,0.12); color: #fbbf24; border: 1px solid rgba(245,158,11,0.25);">
+                                                        <i data-lucide="banknote"></i> {{ "{:,.0f}".format(rm.price) }} đ/tháng
+                                                    </span>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="showcase-actions">
+                                            <a href="/?enroll=true" class="btn-card-action" style="padding: 10px 18px; font-size: 13px;">
+                                                <i data-lucide="user-plus"></i>
+                                                <span>➕ Thêm Cư Dân Vào {{ rm.room_number }}</span>
+                                            </a>
+                                        </div>
+                                    </div>
+
+                                    <!-- Occupants Digital ID Cards (Grid 2 Cột khi có từ 2 cư dân trở lên) -->
+                                    {% if rm.occupants and rm.occupants|length > 0 %}
+                                        <div class="occupants-flex-grid {{ 'two-cols' if rm.occupants|length >= 2 else 'single-col' }}">
+                                            {% for r in rm.occupants %}
+                                                <div class="resident-vip-card {{ 'locked' if r.is_active == 0 else '' }}" 
+                                                     id="vip-card-{{ r.user_id }}"
+                                                     data-search="{{ r.name|lower }} {{ rm.room_number|lower }} {{ r.phone or '' }} {{ r.cccd or '' }}">
+                                                    
+                                                    <!-- Header Thẻ Cư Dân -->
+                                                    <div class="vip-card-header">
+                                                        <div class="vip-avatar-wrap">
+                                                            {% if r.avatar_path %}
+                                                                <img src="/proofs/{{ r.avatar_path.replace('\\', '/').split('/')[-1] }}" alt="{{ r.name }}" class="vip-avatar-img">
+                                                            {% else %}
+                                                                <div class="vip-avatar-placeholder">
+                                                                    <i data-lucide="user"></i>
+                                                                </div>
+                                                            {% endif %}
+                                                            <div class="vip-badge-verified" title="Đã đối chiếu Face ID & Vân tay">
+                                                                <i data-lucide="shield-check"></i>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="vip-title-box">
+                                                            <div class="vip-top-row">
+                                                                <h4 class="vip-resident-name" title="{{ r.name }}">{{ r.name }}</h4>
+                                                                <span class="vip-status-chip {{ 'active' if r.is_active == 1 or r.is_active is none else 'locked' }}" id="chip-status-{{ r.user_id }}">
+                                                                    {% if r.is_active == 1 or r.is_active is none %}
+                                                                        <i data-lucide="check-circle-2"></i> Hoạt động
+                                                                    {% else %}
+                                                                        <i data-lucide="lock"></i> Đã tạm khóa
+                                                                    {% endif %}
+                                                                </span>
+                                                            </div>
+                                                            <span class="vip-sub-uid">UID: #{{ r.user_id }} • Cư dân {{ rm.room_number }}</span>
+                                                        </div>
+                                                    </div>
+
+                                                    <!-- Thông số chi tiết: AS608 Vân tay, Năm sinh, SĐT, CCCD -->
+                                                    <div class="vip-specs-grid">
+                                                        <div class="vip-spec-item">
+                                                            <span class="vip-spec-label">
+                                                                <i data-lucide="fingerprint"></i> AS608 Vân Tay:
+                                                            </span>
+                                                            <span class="vip-spec-val cyan-mono">
+                                                                <i data-lucide="zap"></i> ID #{{ r.finger_id or r.user_id }}
+                                                            </span>
+                                                        </div>
+
+                                                        <div class="vip-spec-item">
+                                                            <span class="vip-spec-label">
+                                                                <i data-lucide="calendar"></i> Năm sinh:
+                                                            </span>
+                                                            <span class="vip-spec-val">{{ r.birth_year or '—' }}</span>
+                                                        </div>
+
+                                                        <div class="vip-spec-item">
+                                                            <span class="vip-spec-label">
+                                                                <i data-lucide="phone"></i> Số điện thoại:
+                                                            </span>
+                                                            <span class="vip-spec-val phone-val">{{ r.phone or 'Chưa cập nhật' }}</span>
+                                                        </div>
+
+                                                        <div class="vip-spec-item">
+                                                            <span class="vip-spec-label">
+                                                                <i data-lucide="credit-card"></i> Căn cước (CCCD):
+                                                            </span>
+                                                            <span class="vip-spec-val cccd-val">{{ r.cccd or 'Chưa cập nhật' }}</span>
+                                                        </div>
+                                                    </div>
+
+                                                    <!-- Hàng nút thao tác quản lý -->
+                                                    <div class="vip-actions-row">
+                                                        <button class="btn-vip-action lock-toggle {{ 'btn-unlock' if r.is_active == 0 else 'btn-lock' }}" 
+                                                                id="btn-lock-toggle-{{ r.user_id }}"
+                                                                onclick="toggleResidentLock('{{ r.user_id }}', '{{ r.name }}')">
+                                                            <i data-lucide="{{ 'unlock' if r.is_active == 0 else 'shield-alert' }}"></i>
+                                                            <span>{{ 'Mở Khóa Cửa' if r.is_active == 0 else 'Tạm Khóa Cửa' }}</span>
+                                                        </button>
+
+                                                        <button class="btn-vip-action btn-edit" 
+                                                                onclick="openEditResidentModal('{{ r.user_id }}', '{{ r.name }}', '{{ rm.room_number }}', '{{ r.birth_year or '' }}', '{{ r.phone or '' }}', '{{ r.cccd or '' }}')">
+                                                            <i data-lucide="edit-3"></i>
+                                                            <span>Sửa</span>
+                                                        </button>
+
+                                                        <button class="btn-vip-action btn-delete" 
+                                                                onclick="deleteResidentUnified('{{ r.user_id }}', '{{ r.name }}', '{{ r.finger_id or '' }}')" 
+                                                                title="Xóa cư dân khỏi hệ thống và vân tay ESP32">
+                                                            <i data-lucide="trash-2"></i>
+                                                        </button>
+                                                    </div>
+
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    {% else %}
+                                        <!-- Khung hiển thị khi phòng còn trống -->
+                                        <div class="room-empty-showcase">
+                                            <div class="empty-icon-wrap">
+                                                <i data-lucide="inbox"></i>
+                                            </div>
+                                            <h3>{{ rm.room_number }} Hiện Đang Trống</h3>
+                                            <p>Chưa có cư dân nào đăng ký lưu trú tại {{ rm.room_number }}. Bạn có thể thêm cư dân mới hoặc chuyển người từ phòng khác sang đây.</p>
+                                            <a href="/?enroll=true" class="btn-card-action" style="margin-top: 6px;">
+                                                <i data-lucide="user-plus"></i>
+                                                <span>➕ Đăng Ký Cư Dân Vào {{ rm.room_number }}</span>
+                                            </a>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <!-- 2. CHẾ ĐỘ XEM BẢNG TỔNG HỢP (TABLE AUDIT VIEW) -->
+                    <div id="resident-table-view-container" style="display: none; margin-top: 14px;">
+                        <div class="table-responsive-wrapper">
+                            <table class="bento-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 250px;">Cư Dân</th>
+                                        <th>Phòng Ở</th>
+                                        <th>Mã Vân Tay (AS608)</th>
+                                        <th>Năm Sinh</th>
+                                        <th>Số Điện Thoại</th>
+                                        <th>Căn Cước (CCCD)</th>
+                                        <th>Quyền Mở Cửa</th>
+                                        <th style="text-align: right; width: 140px;">Thao Tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="residents-tbody">
+                                    {% for r in residents %}
+                                        <tr id="res-row-{{ r.user_id }}" data-search="{{ r.name|lower }} {{ r.room_number|lower }} {{ r.phone or '' }} {{ r.cccd or '' }}">
+                                            <td>
+                                                <div class="table-person-cell">
+                                                    {% if r.avatar_path %}
+                                                        <img src="/proofs/{{ r.avatar_path.replace('\\', '/').split('/')[-1] }}" alt="{{ r.name }}" class="table-avatar-img">
+                                                    {% else %}
+                                                        <div class="table-avatar-placeholder">
+                                                            <i data-lucide="user"></i>
+                                                        </div>
+                                                    {% endif %}
+                                                    <div>
+                                                        <div style="font-weight: 700; color: #fff;">{{ r.name }}</div>
+                                                        <div style="font-size: 11px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace;">UID: #{{ r.user_id }}</div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span class="badge-room">{{ r.room_number or 'Chưa rõ' }}</span>
+                                            </td>
+                                            <td>
+                                                <span class="badge-id">ID #{{ r.finger_id or r.user_id }}</span>
+                                            </td>
+                                            <td style="color: var(--text-secondary);">
+                                                {{ r.birth_year or '—' }}
+                                            </td>
+                                            <td style="font-family: 'JetBrains Mono', monospace; color: #60a5fa;">
+                                                {{ r.phone or '—' }}
+                                            </td>
+                                            <td style="font-family: 'JetBrains Mono', monospace; color: var(--text-secondary);">
+                                                {{ r.cccd or '—' }}
+                                            </td>
+                                            <td>
+                                                <span class="badge-pill {{ 'badge-active' if r.is_active == 1 or r.is_active is none else 'badge-locked' }}">
+                                                    {% if r.is_active == 1 or r.is_active is none %}
+                                                        <i data-lucide="check-circle-2" style="width: 12px; height: 12px;"></i> Hoạt động
+                                                    {% else %}
+                                                        <i data-lucide="lock" style="width: 12px; height: 12px;"></i> Tạm khóa
+                                                    {% endif %}
+                                                </span>
+                                            </td>
+                                            <td style="text-align: right;">
+                                                <button class="btn-table-action lock" onclick="toggleResidentLock('{{ r.user_id }}', '{{ r.name }}')" title="{{ 'Mở khóa' if r.is_active == 0 else 'Tạm khóa quyền mở cửa' }}">
+                                                    <i data-lucide="{{ 'unlock' if r.is_active == 0 else 'shield-alert' }}"></i>
+                                                </button>
+                                                <button class="btn-table-action edit" onclick="openEditResidentModal('{{ r.user_id }}', '{{ r.name }}', '{{ r.room_number }}', '{{ r.birth_year or '' }}', '{{ r.phone or '' }}', '{{ r.cccd or '' }}')" title="Chỉnh sửa thông tin">
+                                                    <i data-lucide="edit-3"></i>
+                                                </button>
+                                                <button class="btn-table-action delete" onclick="deleteResidentUnified('{{ r.user_id }}', '{{ r.name }}', '{{ r.finger_id or '' }}')" title="Xóa cư dân">
+                                                    <i data-lucide="trash-2"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+{% endblock %}
+
+{% block modals %}
+    <!-- MODAL CHỈNH SỬA THÔNG TIN CƯ DÂN -->
+    <div id="edit-resident-modal" class="modern-modal">
+        <div class="modal-card small-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div class="modal-title">
+                    <i data-lucide="edit-3"></i>
+                    <span>Chỉnh Sửa Hồ Sơ Cư Dân</span>
+                </div>
+                <button class="modal-close" onclick="closeEditResidentModal()">&times;</button>
+            </div>
+            <form id="edit-resident-form" onsubmit="submitEditResident(event)">
+                <input type="hidden" id="edit-user-id">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="edit-name">Họ và tên <span class="required">*</span></label>
+                        <input type="text" id="edit-name" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-room">Phòng ở <span class="required">*</span></label>
+                        <select id="edit-room" class="form-control" required>
+                            {% for rm in rooms %}
+                                <option value="{{ rm.room_number }}">{{ rm.room_number }} (Tầng {{ rm.floor }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-birth">Năm sinh</label>
+                        <input type="number" id="edit-birth" class="form-control" min="1950" max="2030">
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-phone">Số điện thoại</label>
+                        <input type="tel" id="edit-phone" class="form-control">
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-cccd">Số CCCD</label>
+                        <input type="text" id="edit-cccd" class="form-control">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-cancel" onclick="closeEditResidentModal()">Hủy</button>
+                    <button type="submit" class="btn-complete-enroll">
+                        <i data-lucide="save"></i>
+                        <span>Lưu Thay Đổi</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script>
+        // 1. Chuyển đổi giữa chế độ xem Theo Phòng và Bảng Tổng Hợp
+        function setResidentsViewMode(mode) {
+            const roomView = document.getElementById('room-centric-view-container');
+            const tableView = document.getElementById('resident-table-view-container');
+            const floorFilters = document.getElementById('floor-filters');
+            const btnRooms = document.getElementById('btn-view-rooms');
+            const btnTable = document.getElementById('btn-view-table');
+
+            if (mode === 'rooms') {
+                roomView.style.display = 'block';
+                tableView.style.display = 'none';
+                if (floorFilters) floorFilters.style.display = 'flex';
+                btnRooms.classList.add('active');
+                btnTable.classList.remove('active');
+            } else {
+                roomView.style.display = 'none';
+                tableView.style.display = 'block';
+                if (floorFilters) floorFilters.style.display = 'none';
+                btnTable.classList.add('active');
+                btnRooms.classList.remove('active');
+            }
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        // 2. Chọn tab phòng để mở Showcase Panel tương ứng
+        function selectRoomTab(roomIndex, roomNumber) {
+            // Cập nhật tab active
+            const tabs = document.querySelectorAll('.room-tab-card');
+            tabs.forEach(t => t.classList.remove('active'));
+            const activeTab = document.getElementById('room-tab-' + roomIndex);
+            if (activeTab) activeTab.classList.add('active');
+
+            // Cập nhật panel active
+            const panels = document.querySelectorAll('.room-showcase-panel');
+            panels.forEach(p => p.classList.remove('active'));
+            const activePanel = document.getElementById('room-panel-' + roomIndex);
+            if (activePanel) {
+                activePanel.classList.add('active');
+            }
+
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        // 3. Bộ lọc theo tầng
+        function filterFloor(floor, btn) {
+            const pills = document.querySelectorAll('.btn-floor-pill');
+            pills.forEach(p => p.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+
+            const tabs = document.querySelectorAll('.room-tab-card');
+            let firstVisibleIndex = -1;
+
+            tabs.forEach((tab, idx) => {
+                const tabFloor = tab.getAttribute('data-floor');
+                if (floor === 'all' || tabFloor === floor) {
+                    tab.style.display = 'flex';
+                    if (firstVisibleIndex === -1) firstVisibleIndex = idx;
+                } else {
+                    tab.style.display = 'none';
+                }
+            });
+
+            // Tự động kích hoạt phòng đầu tiên trong tầng được chọn
+            if (firstVisibleIndex !== -1) {
+                const firstTab = document.getElementById('room-tab-' + firstVisibleIndex);
+                const roomName = firstTab ? firstTab.getAttribute('data-room-name') : '';
+                selectRoomTab(firstVisibleIndex, roomName);
+            }
+        }
+
+        // 4. Tìm kiếm thông minh hợp nhất (cho cả thẻ phòng và bảng)
+        function searchResidentsUnified() {
+            const query = (document.getElementById('resident-search-input').value || '').trim().toLowerCase();
+            const roomTabs = document.querySelectorAll('.room-tab-card');
+            const tableRows = document.querySelectorAll('#residents-tbody tr');
+
+            if (!query) {
+                roomTabs.forEach(tab => tab.style.display = 'flex');
+                tableRows.forEach(row => row.style.display = '');
+                return;
+            }
+
+            let firstMatchIndex = -1;
+            roomTabs.forEach((tab, idx) => {
+                const occData = tab.getAttribute('data-occupants') || '';
+                const match = occData.includes(query);
+                tab.style.display = match ? 'flex' : 'none';
+                if (match && firstMatchIndex === -1) {
+                    firstMatchIndex = idx;
+                }
+            });
+
+            if (firstMatchIndex !== -1) {
+                const matchedTab = document.getElementById('room-tab-' + firstMatchIndex);
+                const roomName = matchedTab ? matchedTab.getAttribute('data-room-name') : '';
+                selectRoomTab(firstMatchIndex, roomName);
+            }
+
+            tableRows.forEach(row => {
+                const rowData = row.getAttribute('data-search') || '';
+                row.style.display = rowData.includes(query) ? '' : 'none';
+            });
+        }
+
+        // 5. Chỉnh sửa thông tin cư dân
+        function openEditResidentModal(userId, name, room, birth, phone, cccd) {
+            document.getElementById('edit-user-id').value = userId;
+            document.getElementById('edit-name').value = name;
+            document.getElementById('edit-room').value = room;
+            document.getElementById('edit-birth').value = birth;
+            document.getElementById('edit-phone').value = phone;
+            document.getElementById('edit-cccd').value = cccd;
+
+            const modal = document.getElementById('edit-resident-modal');
+            if (modal) modal.classList.add('show');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function closeEditResidentModal() {
+            const modal = document.getElementById('edit-resident-modal');
+            if (modal) modal.classList.remove('show');
+        }
+
+        function submitEditResident(e) {
+            e.preventDefault();
+            const payload = {
+                user_id: document.getElementById('edit-user-id').value,
+                name: document.getElementById('edit-name').value,
+                room_number: document.getElementById('edit-room').value,
+                birth_year: document.getElementById('edit-birth').value,
+                phone: document.getElementById('edit-phone').value,
+                cccd: document.getElementById('edit-cccd').value
+            };
+
+            fetch('/api/residents/update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(r => r.json())
+            .then(res => {
+                if (res.status === 'success') {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Đã cập nhật!',
+                        text: res.message,
+                        timer: 1500,
+                        showConfirmButton: false,
+                        background: '#121826',
+                        color: '#fff'
+                    }).then(() => window.location.reload());
+                } else {
+                    Swal.fire({
+                        title: 'Lỗi',
+                        text: res.message || 'Không thể cập nhật',
+                        icon: 'error',
+                        background: '#121826',
+                        color: '#fff'
+                    });
+                }
+            })
+            .catch(err => Swal.fire({
+                title: 'Lỗi kết nối',
+                text: err.message,
+                icon: 'error',
+                background: '#121826',
+                color: '#fff'
+            }));
+        }
+
+        // 6. Khóa/Mở khóa quyền mở cửa
+        function toggleResidentLock(userId, name) {
+            fetch('/api/residents/toggle_lock', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: userId })
+            })
+            .then(r => r.json())
+            .then(res => {
+                if (res.status === 'success') {
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'info',
+                        title: `${name}: ${res.message}`,
+                        timer: 2000,
+                        showConfirmButton: false,
+                        background: '#121826',
+                        color: '#fff'
+                    }).then(() => window.location.reload());
+                }
+            });
+        }
+
+        // 7. Xóa cư dân
+        function deleteResidentUnified(userId, name, fingerId) {
+            Swal.fire({
+                title: `Xóa cư dân: ${name}?`,
+                text: fingerId ? `Hệ thống sẽ đồng thời giải phóng mẫu vân tay ID #${fingerId} trên cảm biến AS608!` : 'Dữ liệu khuôn mặt và thông tin sẽ bị xóa hoàn toàn.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: 'Đồng ý xóa',
+                cancelButtonText: 'Hủy',
+                background: '#121826',
+                color: '#fff'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    fetch('/api/residents/delete', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ user_id: userId })
+                    })
+                    .then(r => r.json())
+                    .then(res => {
+                        if (res.status === 'success') {
+                            Swal.fire({
+                                icon: 'success',
+                                title: 'Đã xóa!',
+                                text: res.message,
+                                timer: 1500,
+                                showConfirmButton: false,
+                                background: '#121826',
+                                color: '#fff'
+                            }).then(() => window.location.reload());
+                        } else {
+                            Swal.fire({
+                                title: 'Lỗi',
+                                text: res.message,
+                                icon: 'error',
+                                background: '#121826',
+                                color: '#fff'
+                            });
+                        }
+                    })
+                    .catch(err => Swal.fire({
+                        title: 'Lỗi kết nối',
+                        text: err.message,
+                        icon: 'error',
+                        background: '#121826',
+                        color: '#fff'
+                    }));
+                }
+            });
+        }
+
+        // 8. Tự động chọn phòng nếu có tham số query trên URL (ví dụ: /residents?room=Phòng 101 hoặc /residents?room=101)
+        window.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const targetRoom = urlParams.get('room');
+            if (targetRoom) {
+                const cleanTarget = targetRoom.toLowerCase().replace(/[^0-9]/g, '');
+                const tabs = document.querySelectorAll('.room-tab-card');
+                tabs.forEach((tab, idx) => {
+                    const rName = (tab.getAttribute('data-room-name') || '').toLowerCase();
+                    const rClean = rName.replace(/[^0-9]/g, '');
+                    if (rName.includes(targetRoom.toLowerCase()) || (cleanTarget && rClean === cleanTarget)) {
+                        selectRoomTab(idx, tab.getAttribute('data-room-name'));
+                    }
+                });
+            }
+        });
+    </script>
+{% endblock %}

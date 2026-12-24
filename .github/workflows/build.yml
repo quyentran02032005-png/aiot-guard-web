@@ -1,0 +1,36 @@
+name: Build & Verify AIoT Guard
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Compile check & build packages
+        run: |
+          python -m py_compile app.py db_handler.py build_package.py
+          python build_package.py --exe
+
+      - name: Upload Windows Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIoT-Guard-Windows-Package
+          path: |
+            dist/AIoT_Guard_Portable.zip
+            dist/AIoT_Guard_ESP32_Firmware.zip
+            dist/AIoT_Guard/

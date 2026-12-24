@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Đăng Nhập Quản Trị - AIoT Security Command Center</title>
+    <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Local Vendor Libraries (Chạy Offline 100% mượt mà trên mạng LAN nội bộ) -->
+    <script src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="login-body">
+    <div class="login-wrapper">
+        <div class="login-card">
+            <div class="login-brand">
+                <div class="login-brand-icon">
+                    <i data-lucide="shield-check"></i>
+                </div>
+                <h2>AIoT Guard Control</h2>
+                <p>Cổng Đăng Nhập Dành Riêng Cho Chủ Trọ / Quản Trị Viên</p>
+            </div>
+
+            {% if error %}
+            <div class="login-alert error">
+                <i data-lucide="alert-circle" style="width: 16px; height: 16px; flex-shrink: 0;"></i>
+                <span>{{ error }}</span>
+            </div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('login', next=next) }}" class="login-form">
+                <div class="form-group">
+                    <label for="username">Tên đăng nhập:</label>
+                    <input type="text" id="username" name="username" class="form-control" placeholder="Nhập tài khoản quản trị" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label for="password">Mật khẩu:</label>
+                    <input type="password" id="password" name="password" class="form-control" placeholder="Nhập mật khẩu quản trị" required>
+                </div>
+                <button type="submit" class="btn-login-submit">
+                    <span>Đăng Nhập Quản Trị</span>
+                </button>
+            </form>
+
+            <div class="login-footer">
+                <a href="/kiosk" class="btn-back-kiosk">
+                    <i data-lucide="arrow-left"></i>
+                    <span>Màn hình Kiosk ra vào cửa</span>
+                </a>
+                <a href="/download" class="btn-back-kiosk" style="margin-top: 8px; border-color: rgba(59, 130, 246, 0.35); color: #60a5fa;">
+                    <i data-lucide="download-cloud"></i>
+                    <span>Tải bộ cài hệ thống & Firmware ESP32</span>
+                </a>
+                <div class="login-hint">
+                    🔒 <strong>Phân quyền RBAC</strong>: Người thuê phòng chỉ có quyền quét khuôn mặt và vân tay tại Kiosk cửa để mở khóa. Mọi thao tác thêm cư dân, nạp vân tay, chỉnh sửa hồ sơ và xem bằng chứng đều yêu cầu đăng nhập Chủ trọ.
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        lucide.createIcons();
+    </script>
+</body>
+</html>

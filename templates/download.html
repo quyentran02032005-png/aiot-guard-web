@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cổng Truy Cập & Tải Hệ Thống - AIoT Guard v2.0 PRO</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .portal-body {
+            min-height: 100vh;
+            background: radial-gradient(circle at 15% 15%, rgba(59, 130, 246, 0.16), transparent 40%),
+                        radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.12), transparent 40%),
+                        var(--bg-dark);
+            padding: 36px 20px 60px;
+        }
+        .portal-container {
+            max-width: 1120px;
+            margin: 0 auto;
+        }
+        .portal-hero {
+            background: var(--bg-card);
+            border: 1px solid var(--border-glass-light);
+            border-radius: var(--radius-xl);
+            padding: 34px;
+            backdrop-filter: blur(20px);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 24px;
+            margin-bottom: 28px;
+        }
+        .portal-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            color: #34d399;
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 14px;
+        }
+        .portal-title {
+            font-size: clamp(24px, 3vw, 34px);
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            margin-bottom: 10px;
+        }
+        .portal-desc {
+            color: var(--text-secondary);
+            max-width: 650px;
+            font-size: 15px;
+        }
+        .portal-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .btn-portal {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            padding: 12px 20px;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 14px;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            border: 1px solid transparent;
+            cursor: pointer;
+        }
+        .btn-portal.primary {
+            background: linear-gradient(135deg, #3b82f6, #6366f1);
+            color: #fff;
+            box-shadow: 0 8px 24px rgba(59, 130, 246, 0.3);
+        }
+        .btn-portal.primary:hover { transform: translateY(-2px); }
+        .btn-portal.emerald {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: #fff;
+            box-shadow: 0 8px 24px rgba(16, 185, 129, 0.25);
+        }
+        .btn-portal.emerald:hover { transform: translateY(-2px); }
+        .btn-portal.outline {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: var(--border-glass-light);
+            color: var(--text-main);
+        }
+        .btn-portal.outline:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        .portal-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+            gap: 20px;
+            margin-bottom: 28px;
+        }
+        .portal-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-glass);
+            border-radius: var(--radius-lg);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 18px;
+        }
+        .portal-card-head {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .portal-card-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(59, 130, 246, 0.15);
+            color: #60a5fa;
+            border: 1px solid rgba(59, 130, 246, 0.3);
+        }
+        .portal-card-icon.green {
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            border-color: rgba(16, 185, 129, 0.3);
+        }
+        .portal-card-icon.purple {
+            background: rgba(139, 92, 246, 0.15);
+            color: #a78bfa;
+            border-color: rgba(139, 92, 246, 0.3);
+        }
+        .portal-card h3 {
+            font-size: 17px;
+            font-weight: 700;
+        }
+        .portal-card p {
+            color: var(--text-secondary);
+            font-size: 13.5px;
+        }
+        .portal-meta {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            color: var(--text-secondary);
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--border-glass);
+            border-radius: 10px;
+            padding: 10px 12px;
+            line-height: 1.6;
+        }
+        .portal-guide {
+            background: var(--bg-card);
+            border: 1px solid var(--border-glass);
+            border-radius: var(--radius-lg);
+            padding: 26px;
+        }
+        .portal-guide h3 {
+            font-size: 18px;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .guide-steps {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+        }
+        .guide-step {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-glass);
+            border-radius: 12px;
+            padding: 16px;
+        }
+        .guide-step strong {
+            display: block;
+            color: #60a5fa;
+            font-size: 13px;
+            margin-bottom: 6px;
+        }
+        .guide-step span {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+    </style>
+</head>
+<body class="portal-body">
+    <div class="portal-container">
+        <div class="portal-hero">
+            <div>
+                <div class="portal-badge">
+                    <i data-lucide="globe"></i>
+                    <span>WEB CLOUD 24/7 + BẢN TẢI VỀ ĐỘC LẬP</span>
+                </div>
+                <h1 class="portal-title">AIoT Guard v2.0 PRO — Smart Access System</h1>
+                <p class="portal-desc">
+                    Hệ thống kiểm soát ra vào 2 lớp bảo mật (Face ID ArcFace 512-D + Vân tay AS608 ESP32).
+                    Bạn có thể sử dụng trực tiếp ngay trên trình duyệt bằng Webcam máy bạn hoặc tải trọn bộ về cài đặt.
+                </p>
+            </div>
+            <div class="portal-actions">
+                <a href="/kiosk" class="btn-portal emerald">
+                    <i data-lucide="scan-face"></i>
+                    <span>Mở Kiosk Trực Tiếp</span>
+                </a>
+                <a href="/login" class="btn-portal primary">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>Đăng Nhập Chủ Trọ</span>
+                </a>
+            </div>
+        </div>
+
+        <div class="portal-grid">
+            <!-- Card 1: Chạy trực tiếp trên Web -->
+            <div class="portal-card">
+                <div>
+                    <div class="portal-card-head">
+                        <div class="portal-card-icon green">
+                            <i data-lucide="monitor-play"></i>
+                        </div>
+                        <div>
+                            <h3>1. Dùng Ngay Trên Web (Không Cần Cài)</h3>
+                        </div>
+                    </div>
+                    <p style="margin-top: 12px;">
+                        Chạy trực tiếp trên máy chủ Cloud 24/7 kể cả khi máy chủ cá nhân đã tắt. Hỗ trợ bật Webcam trình duyệt và chế độ mô phỏng vân tay AS608 để trải nghiệm đầy đủ 2FA.
+                    </p>
+                </div>
+                <div class="portal-meta">
+                    • Kiosk Cửa: <strong>/kiosk</strong> (Bật Webcam trình duyệt)<br>
+                    • Quản Trị: <strong>/login</strong> (Mặc định: <code>admin</code> / <code>admin123</code>)
+                </div>
+                <div class="portal-actions">
+                    <a href="/kiosk" class="btn-portal emerald" style="width: 100%; justify-content: center;">
+                        <i data-lucide="play"></i>
+                        <span>Vào Trải Nghiệm Ngay</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Card 2: Tải gói cài đặt về máy -->
+            <div class="portal-card">
+                <div>
+                    <div class="portal-card-head">
+                        <div class="portal-card-icon">
+                            <i data-lucide="download-cloud"></i>
+                        </div>
+                        <div>
+                            <h3>2. Tải Bộ Hệ Thống Về Máy</h3>
+                        </div>
+                    </div>
+                    <p style="margin-top: 12px;">
+                        Dành cho người dùng muốn tự chạy hệ thống trên máy tính cá nhân hoặc kết nối trực tiếp với camera RTSP và mạch ESP32 trong mạng Wi-Fi nội bộ.
+                    </p>
+                </div>
+                <div class="portal-meta">
+                    {% if has_exe %}
+                        • Có sẵn bản Windows EXE: <strong>{{ exe_name }}</strong> ({{ exe_size_mb }} MB)<br>
+                    {% elif has_portable_zip %}
+                        • Có sẵn bản Portable ZIP: <strong>{{ portable_zip_name }}</strong> ({{ portable_zip_size_mb }} MB)<br>
+                    {% else %}
+                        • Bao gồm: Flask Backend, InsightFace AI, SQLite, <strong>start_local.bat</strong><br>
+                    {% endif %}
+                    • Hỗ trợ: Windows 10/11, Linux, macOS (Python 3.10+ hoặc Docker)
+                </div>
+                <div class="portal-actions" style="flex-direction: column;">
+                    {% if has_exe or has_portable_zip %}
+                    <a href="/download/package/windows" class="btn-portal primary" style="width: 100%; justify-content: center;">
+                        <i data-lucide="package"></i>
+                        <span>Tải Bản Đóng Gói ({{ exe_name or portable_zip_name }})</span>
+                    </a>
+                    {% endif %}
+                    <a href="/download/package/source.zip" class="btn-portal {{ 'outline' if (has_exe or has_portable_zip) else 'primary' }}" style="width: 100%; justify-content: center;">
+                        <i data-lucide="file-archive"></i>
+                        <span>Tải Trọn Bộ Mã Nguồn & Trình Chạy (.ZIP)</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Card 3: Firmware ESP32 & Docker -->
+            <div class="portal-card">
+                <div>
+                    <div class="portal-card-head">
+                        <div class="portal-card-icon purple">
+                            <i data-lucide="cpu"></i>
+                        </div>
+                        <div>
+                            <h3>3. Firmware ESP32 & Docker</h3>
+                        </div>
+                    </div>
+                    <p style="margin-top: 12px;">
+                        Tải riêng mã nguồn C++ PlatformIO cho ESP32 (AS608 + LCD 1602 + Servo) hoặc chạy toàn bộ hệ thống bằng 1 lệnh Docker.
+                    </p>
+                </div>
+                <div class="portal-meta">
+                    <code>docker compose up -d --build</code><br>
+                    Sau khi chạy xong mở: <code>http://localhost:5000</code>
+                </div>
+                <div class="portal-actions">
+                    <a href="/download/package/firmware.zip" class="btn-portal outline" style="width: 100%; justify-content: center;">
+                        <i data-lucide="hard-drive-download"></i>
+                        <span>Tải Firmware ESP32 (.ZIP)</span>
+                    </a>
+                    <a href="https://render.com/deploy?repo=https://github.com/redmi09112005-prog/IoT-Edge-AI-Smart-Access-Control-System" target="_blank" rel="noopener" class="btn-portal primary" style="width: 100%; justify-content: center;">
+                        <i data-lucide="cloud-upload"></i>
+                        <span>Deploy Lên Cloud 24/7 (Render)</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="portal-guide">
+            <h3><i data-lucide="book-open"></i><span>Hướng Dẫn Nhanh Sau Khi Tải Về</span></h3>
+            <div class="guide-steps">
+                <div class="guide-step">
+                    <strong>Bước 1: Giải nén gói ZIP</strong>
+                    <span>Giải nén file <code>AIoT_Guard_System_Package.zip</code> vào một thư mục bất kỳ trên máy.</span>
+                </div>
+                <div class="guide-step">
+                    <strong>Bước 2: Chạy 1 chạm (Windows)</strong>
+                    <span>Nhấp đúp file <code>start_local.bat</code> — hệ thống tự tạo môi trường, cài thư viện và mở web tại cổng <code>5000</code>.</span>
+                </div>
+                <div class="guide-step">
+                    <strong>Bước 3: Kết nối ESP32 (Tùy chọn)</strong>
+                    <span>Mở <code>include/config.h</code> điền Wi-Fi & IP máy chủ rồi nạp qua PlatformIO. Không có mạch vẫn dùng Web Demo bình thường.</span>
+                </div>
+                <div class="guide-step">
+                    <strong>Bước 4: Chạy bằng Docker (Tùy chọn)</strong>
+                    <span>Nếu đã cài Docker Desktop, chỉ cần chạy <code>docker compose up -d</code> là dùng được ngay không cần cài Python.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+    </script>
+</body>
+</html>

@@ -31,6 +31,17 @@ public:
      * @param enable true để bật, false để tắt.
      */
     static void setBacklight(bool enable);
+
+    /**
+     * @brief Khởi tạo lại LCD khi gặp hiện tượng nhiễu hoặc lệch ký tự.
+     */
+    static void reinit();
+
+    /**
+     * @brief Chớp nháy đèn nền LCD để cảnh báo trực quan (ví dụ: quét sai vân tay).
+     * @param times Số lần nhấp nháy (mặc định 2 lần).
+     */
+    static void blinkBacklight(int times = 2);
 };
 
 #endif // LCD_MODULE_H

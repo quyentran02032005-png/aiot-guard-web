@@ -1,5 +1,8 @@
 Flask
 Flask-SocketIO
+simple-websocket
 opencv-python
-ultralytics
+insightface
+onnxruntime
+scikit-image
 requests

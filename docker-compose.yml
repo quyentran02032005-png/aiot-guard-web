@@ -1,0 +1,16 @@
+services:
+  aiot-guard:
+    build: .
+    container_name: aiot-guard-web
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=admin123
+      - DEVICE_SECRET=guard_secret_2026
+      - ESP32_MODE=auto
+      - DATA_DIR=/data
+    volumes:
+      - ./cloud_data:/data
+    restart: unless-stopped

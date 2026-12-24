@@ -1,0 +1,13 @@
+.git
+.venv
+.pio
+.vscode
+__pycache__
+*.pyc
+*.pyo
+dist
+build
+captured_proofs/*
+!captured_proofs/.gitkeep
+*.db
+cloud_data

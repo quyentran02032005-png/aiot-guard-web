@@ -1,186 +1,225 @@
-# Hệ Thống Điểm Danh Thông Minh & Kiểm Soát Cửa Tự Động
+# Hệ Thống Kiểm Soát Ra Vào 2FA & Quản Lý Nhà Trọ Thông Minh
 
-Dự án xây dựng hệ thống kiểm soát ra vào và điểm danh tự động, kết hợp giữa phần cứng nhúng **ESP32**, thị giác máy tính **AI (YOLOv11)** và máy chủ **Flask Dashboard** quản trị theo thời gian thực.
+Hệ thống kiểm soát ra vào 2 lớp bảo mật (**Khuôn mặt Face ID + Vân tay**) và quản lý danh tính cư dân cho các khu nhà trọ, chung cư mini, kết hợp giữa vi điều khiển **ESP32**, thị giác máy tính **AI Face ID (ArcFace 512-D)** và máy chủ **Web Dashboard** thời gian thực.
 
 ---
 
 ## 1. Tổng Quan Hệ Thống
 
-Hệ thống giải quyết bài toán kiểm soát an ninh cửa và chấm công tự động thông qua hai phương thức xác thực:
-* **Nhận diện khuôn mặt qua Camera**: Sử dụng mô hình AI nhận diện người dùng từ xa, tự động ra lệnh mở cửa và lưu ảnh bằng chứng.
-* **Xác thực vân tay tại chỗ**: Sử dụng cảm biến vân tay quang học kết nối trực tiếp với ESP32 để mở chốt cửa khi không đứng trước camera.
-* **Quản trị trực quan**: Toàn bộ dữ liệu điểm danh được đồng bộ tức thì lên giao diện web thời gian thực, hỗ trợ phân loại đúng giờ, đi muộn và báo cáo tần suất trong tháng.
+Hệ thống giải quyết trọn vẹn bài toán an ninh ra vào và quản lý cư dân phòng trọ:
+* **Xác thực bảo mật 2 lớp (2FA)**: Kết hợp nhận diện khuôn mặt không chạm và cảm biến vân tay quang học. Cửa chỉ mở khi vân tay đặt vào khớp chính xác với danh tính khuôn mặt vừa quét.
+* **Đăng ký Face ID tự động (Apple Face ID Style)**: Quét nhận diện trực tiếp trên Web Dashboard qua 5 hướng đầu (Trực diện, Trái, Phải, Ngẩng, Cúi) với bộ lọc chống rung mờ, không cần gán nhãn thủ công hay train lại mô hình.
+* **Quản lý cư dân theo phòng trọ**: Đăng ký và quản lý thông tin cư dân gồm Họ tên, Năm sinh, Phòng ở, Mã vân tay và Số điện thoại.
+* **Lưu vết bằng chứng & Xuất dữ liệu**: Tự động chụp và lưu ảnh bằng chứng mỗi lượt ra vào, hỗ trợ tải file bảng biểu CSV chuẩn UTF-8 hoặc đồng bộ trực tiếp lên Google Sheets cho chủ trọ.
 
 ---
 
 ## 2. Kiến Trúc Hệ Thống & Các Module Chức Năng
 
-Hệ thống được thiết kế theo mô hình phân tầng module hóa rõ ràng, gồm 4 khối chính:
+Hệ thống được thiết kế theo mô hình phân tầng module hóa rõ ràng:
 
 ```plaintext
-[ CAMERA IP / WEBCAM ]          [ CẢM BIẾN VÂN TAY / SERVO / LCD ]
-         │                                       │
-         ▼                                       ▼
-┌─────────────────────────┐             ┌─────────────────────────┐
-│   MODULE AI VISION      │             │   MODULE NHÚNG (ESP32)  │
-│ - Đọc luồng video       │             │ - Quản lý cảm biến      │
-│ - Nhận diện YOLOv11     │             │ - Điều khiển chốt servo │
-│ - Lọc spam & Đổi tên    │             │ - Hiển thị LCD 1602     │
-└────────────┬────────────┘             └────────────┬────────────┘
-             │                                       │
-             │ HTTP GET (Mở cửa)                     │ HTTP POST (Gửi log)
-             ▼                                       ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                   MODULE MÁY CHỦ TRUNG TÂM (BACKEND)            │
-│  - Xử lý API điều phối hệ thống                                 │
-│  - Lưu trữ cơ sở dữ liệu SQLite & Ảnh bằng chứng                │
-│  - Cầu nối truyền tin thời gian thực qua WebSocket              │
-└────────────────────────────────┬────────────────────────────────┘
-                                 │
-                                 ▼ WebSocket (Cập nhật tức thì)
-┌─────────────────────────────────────────────────────────────────┐
-│                   MODULE GIAO DIỆN QUẢN TRỊ (DASHBOARD)         │
-│  - Trang chủ: Xem camera trực tiếp & Nhật ký điểm danh          │
-│  - Trang Đúng giờ: Lọc danh sách check-in trước hoặc đúng 8h00  │
-│  - Trang Đi muộn: Cảnh báo các trường hợp check-in sau 8h00     │
-│  - Trang Tần suất: Báo cáo số ngày làm việc & tỷ lệ chuyên cần  │
-└─────────────────────────────────────────────────────────────────┘
+[ CAMERA WEBCAM / IP ]                  [ CẢM BIẾN AS608 / SERVO / LCD ]
+          │                                            │
+          ▼                                            ▼
+┌───────────────────────────────┐            ┌───────────────────────────────┐
+│     MODULE AI VISION FACE ID  │            │     MODULE NHÚNG IOT (ESP32)  │
+│ - SCRFD: Phát hiện & 5 điểm mốc│           │ - Quét vân tay AS608 (Ngắt IRQ)│
+│ - Ước lượng góc Pose & Lọc mờ │            │ - Điều khiển chốt mở Servo 3s │
+│ - ArcFace: Trích xuất vector  │            │ - Điều khiển LCD 1602 trạng thái│
+│ - Vector DB: Cosine matching  │            │ - Giao tiếp HTTP Client/Server│
+└───────────────┬───────────────┘            └───────────────┬───────────────┘
+                │                                            │
+                │ Nhận diện cư dân                           │ Xác nhận vân tay
+                ▼                                            ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│                    MODULE MÁY CHỦ TRUNG TÂM (FLASK BACKEND)                │
+│  - Điều phối quy trình xác thực 2FA (Mặt -> Lệnh Vân tay -> Mở cửa)        │
+│  - Quản lý Database SQLite cư dân & Nhật ký ra vào                         │
+│  - Xử lý Đăng ký Face ID từ Web & Vector Embeddings                        │
+│  - Xuất dữ liệu CSV UTF-8-BOM & Đồng bộ Webhook Google Sheets              │
+│  - Kênh truyền tin thời gian thực WebSocket (Socket.IO)                    │
+└─────────────────────────────────────┬──────────────────────────────────────┘
+                                      │
+                                      ▼ WebSocket (Realtime Push)
+┌────────────────────────────────────────────────────────────────────────────┐
+│                    MODULE GIAO DIỆN QUẢN TRỊ (WEB DASHBOARD)               │
+│  - Trang chủ: Luồng camera AI, Banner trạng thái 2FA, Nhật ký gần nhất     │
+│  - Đăng ký cư dân: Hướng dẫn quét 5 góc mặt & Modal điền thông tin phòng   │
+│  - Quản lý cư dân: Danh sách cư dân các phòng, tìm kiếm, xóa cư dân        │
+│  - Lịch sử ra vào: Xem bằng chứng ảnh, tải CSV, đồng bộ Google Sheets      │
+└────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Chi tiết các module:
+---
 
-1. **Module Nhúng & Điều Khiển Cục Bộ (ESP32)**:
-   * **Phân hệ điều khiển chốt khóa**: Điều khiển góc quay động cơ Servo để rút/đẩy chốt cửa an toàn.
-   * **Phân hệ sinh trắc học vân tay**: Đọc và đối chiếu dữ liệu vân tay từ cảm biến AS608, sử dụng ngắt cảm ứng khi có ngón tay chạm vào để tối ưu tốc độ xử lý.
-   * **Phân hệ hiển thị tại chỗ**: Điều khiển màn hình LCD 1602 thông báo trạng thái mạng, mã lỗi và hiển thị lời chào kèm tên người dùng.
-   * **Phân hệ mạng cục bộ**: Thiết lập WebServer đón nhận lệnh mở cửa từ AI và làm HTTP Client gửi mã vân tay về máy chủ.
+## 3. Luồng Xử Lý Sự Kiện Xác Thực Ra Vào 2 Lớp (2FA)
 
-2. **Module Thị Giác Máy Tính (AI Vision)**:
-   * **Nhận diện khuôn mặt**: Ứng dụng mô hình YOLOv11n nhận diện khuôn mặt người dùng từ luồng camera.
-   * **Bộ chuyển đổi định danh (Name Mapping)**: Chuyển đổi mã nhãn mô hình sang họ tên đầy đủ hiển thị trên hệ thống (ví dụ: `long` thành `Tran The Long`).
-   * **Cơ chế chống spam (Cooldown)**: Tự động khóa nhịp nhận diện trong 5 giây cho mỗi đối tượng để tránh việc ghi nhận điểm danh liên tục.
+Quy trình ra vào của cư dân diễn ra hoàn toàn tự động theo chu trình khép kín:
 
-3. **Module Máy Chủ Trung Tâm (Backend Server)**:
-   * Cung cấp các cổng giao tiếp API hai chiều giữa phần cứng và máy chủ.
-   * Lưu trữ nhật ký điểm danh vào cơ sở dữ liệu SQLite và tự động lưu ảnh chụp bằng chứng khi nhận diện bằng AI.
-   * Sử dụng WebSocket để phát dữ liệu mới nhất tới trình duyệt ngay khi có sự kiện mở cửa.
-
-4. **Module Giao Diện Giám Sát (Frontend Dashboard)**:
-   * Thiết kế theo phong cách đồ họa phẳng 2D hiện đại, tối giản và thân thiện.
-   * Hiển thị luồng video kèm khung nhận diện tên người dùng.
-   * Tự động bổ sung lượt điểm danh mới vào bảng mà không cần tải lại trang.
+```plaintext
+[Nguồn bật] 
+    │
+    ▼
+LCD hiển thị "FACE RECOGNITION" & Camera AI sẵn sàng
+    │
+    ▼
+Cư dân đứng trước Camera
+    │
+    ├──> AI nhận diện đúng khuôn mặt cư dân: "Tran The Long" (Phòng 101, Vân tay ID: 1)
+    │    Lưu ảnh bằng chứng vào captured_proofs/
+    │
+    ▼
+Server phát lệnh sang ESP32 & đẩy thông báo lên Dashboard
+    │
+    ▼
+Màn hình LCD chuyển sang: "VAN TAY"
+Dashboard hiện popup chờ vân tay kèm ảnh và tên cư dân
+    │
+    ▼
+Cư dân đặt ngón tay lên cảm biến AS608
+    │
+    ├──> ĐÚNG vân tay (Khớp ID = 1):
+    │    - Servo gạt chốt mở cửa trong 3.5 giây.
+    │    - LCD hiển thị lời chào: "XIN CHAO" / "Tran The Long".
+    │    - Server ghi nhận lịch sử ra vào và cập nhật lên Dashboard.
+    │    - Hết 3.5 giây, servo khóa lại, LCD quay về "FACE RECOGNITION".
+    │
+    └──> SAI vân tay hoặc QUÁ GIỜ (15 giây):
+         - Cửa giữ nguyên trạng thái khóa.
+         - LCD báo "SAI VAN TAY" / "HET GIO".
+         - Hệ thống tự động thiết lập lại sau 2.5 giây.
+```
 
 ---
 
-## 3. Luồng Xử Lý Sự Kiện (Event Processing Workflow)
+## 4. Tính Năng Đăng Ký Danh Tính Cư Dân Mới (Face ID Web Enrollment)
 
-### Kịch bản 1: Mở cửa & Điểm danh qua Khuôn Mặt (AI Camera)
-1. Người dùng đứng trước Camera.
-2. Module AI Vision phát hiện khuôn mặt, nhận dạng thành công danh tính và độ tin cậy.
-3. Bộ lọc kiểm tra thời gian cooldown: Nếu thỏa mãn, trích xuất họ tên đầy đủ và lưu ảnh chụp khuôn mặt làm bằng chứng.
-4. Máy chủ gửi một lệnh mạng (HTTP GET) tới ESP32 yêu cầu mở cửa cho người này.
-5. ESP32 nhận lệnh:
-   * Hiển thị lời chào lên màn hình LCD.
-   * Kích hoạt động cơ Servo xoay mở chốt cửa trong 3 giây rồi tự động đóng lại.
-6. Máy chủ ghi bản ghi vào cơ sở dữ liệu SQLite và phát tín hiệu WebSocket để Dashboard tự động hiển thị dòng điểm danh mới trên đầu bảng.
-
-### Kịch bản 2: Mở cửa & Điểm danh qua Cảm Biến Vân Tay
-1. Người dùng đặt ngón tay lên cảm biến vân tay ở cửa.
-2. Chân cảm ứng phát hiện ngón tay kích hoạt ngắt, ESP32 tiến hành quét và đối chiếu với bộ nhớ cảm biến.
-3. Nếu vân tay hợp lệ:
-   * ESP32 kích hoạt động cơ Servo mở chốt cửa và hiển thị lời chào trên LCD.
-   * ESP32 gửi một gói tin mạng (HTTP POST) kèm ID vân tay lên máy chủ.
-4. Máy chủ nhận dữ liệu, ghi nhật ký điểm danh vào cơ sở dữ liệu SQLite với phương thức "Vân tay".
-5. Máy chủ phát tín hiệu WebSocket đẩy bản ghi mới lên Dashboard theo thời gian thực.
+Dành cho người mới chuyển đến khu trọ, thực hiện trực tiếp trên Web Dashboard:
+1. Bấm nút **"➕ Đăng Ký Cư Dân Mới (Face ID)"** trên thanh điều hướng.
+2. Màn hình Camera hiển thị vòng tròn định vị khuôn mặt và thanh tiến trình:
+   * Hệ thống tự động phát hiện góc mặt và hướng dẫn: **Trực diện -> Quay trái -> Quay phải -> Ngẩng lên -> Cúi xuống**.
+   * Thu thập đủ 15 mẫu vector chất lượng cao (không nhòe mờ).
+3. Sau khi quét mặt thành công, hộp thoại **Đăng Ký Cư Dân Mới** tự động mở ra:
+   * **Xem trước ảnh đại diện** vừa chụp.
+   * **Họ và tên**: Nhập họ tên đầy đủ.
+   * **Ở phòng số**: Nhập số phòng trọ (Ví dụ: Phòng 101, Phòng 202,...).
+   * **Năm sinh**: Năm sinh của cư dân.
+   * **Mã ID vân tay**: Tự động gợi ý mã ID trống tiếp theo trên cảm biến AS608 (1, 2, 3...).
+   * **Số điện thoại**: Số liên hệ của người thuê.
+4. Bấm **"Lưu Cư Dân"**: Hệ thống tự động tính toán centroid vector 512 chiều lưu vào Vector DB và cập nhật hồ sơ vào SQLite. Người mới đã có thể ra vào bằng cả khuôn mặt và vân tay.
 
 ---
 
-## 4. Sơ Đồ Đấu Nối Phần Cứng
+## 5. Xuất Dữ Liệu Bảng Biểu & Đồng Bộ Google Sheets
 
-| Thiết bị | Chân thiết bị | Chân ESP32 | Chức năng |
-| :--- | :--- | :--- | :--- |
-| **Cảm biến AS608** | TX / RX | GPIO16 / GPIO17 | Cổng giao tiếp nối tiếp UART2 |
-| | TCH (Touch) | GPIO32 | Tín hiệu ngắt khi chạm ngón tay |
-| **Màn hình LCD 1602** | SDA / SCL | GPIO21 / GPIO22 | Bus giao tiếp I2C |
-| **Động cơ Servo** | Dây xung PWM | GPIO13 | Điều khiển góc chốt khóa |
+* **Tải file CSV tương thích 100%**: File CSV được gắn mã nhận dạng UTF-8 BOM (`\ufeff`), mở bằng Microsoft Excel hoặc Google Sheets không bị lỗi font tiếng Việt.
+* **Đồng bộ tự động qua Webhook Google Sheets**: Hỗ trợ nhập Google Apps Script Webhook URL để tự động đẩy nhật ký ra vào lên bảng tính Google Sheets của chủ trọ.
 
 ---
 
-## 5. Cấu Trúc Thư Mục Dự Án
+## 6. Cấu Trúc Thư Mục Dự Án
 
 ```plaintext
 DACN/
-├── include/                     # Khai báo cấu hình phần cứng và các module nhúng
-│   ├── config.h                 # Định nghĩa chân cắm, thông số WiFi, địa chỉ Server
-│   ├── lcd_module.h             # Module điều khiển màn hình LCD 1602
-│   ├── servo_module.h           # Module điều khiển động cơ servo chốt cửa
-│   ├── fingerprint_module.h     # Module cảm biến vân tay AS608
-│   └── network_module.h         # Module kết nối mạng và WebServer trên ESP32
-├── src/                         # Triển khai mã nguồn C++ cho ESP32
-│   ├── main.cpp                 # Điểm khởi chạy chính của vi điều khiển
-│   ├── lcd_module.cpp
-│   ├── servo_module.cpp
-│   ├── fingerprint_module.cpp
-│   └── network_module.cpp
-├── platformio.ini               # Cấu hình dự án PlatformIO
+├── face_id_system/              # Module AI Face ID chuẩn Apple
+│   ├── config.py                # Ngưỡng cosine, độ phân giải camera, thư mục model
+│   ├── core/
+│   │   ├── engine.py            # Wrapper InsightFace (SCRFD + ArcFace 512-D)
+│   │   ├── pose_quality.py      # Ước lượng Yaw/Pitch & Lọc mờ Laplacian
+│   │   └── tracker.py           # IoU Tracker + Làm mượt nhãn đa số
+│   ├── database/
+│   │   ├── db_manager.py        # Vector DB lưu users.json và embeddings.npz
+│   │   └── storage/             # Nơi lưu trữ vector khuôn mặt
+│   ├── ui/
+│   │   └── hud_renderer.py      # Giao diện vòng tròn Face ID HUD trên camera
+│   └── recognize.py             # Luồng nhận diện realtime & Web Enrollment
 │
-├── models/
-│   └── dacn.pt                  # File mô hình YOLOv11n nhận diện khuôn mặt
-├── captured_proofs/             # Thư mục chứa ảnh bằng chứng chụp khi nhận diện
-├── templates/                   # Giao diện web HTML
+├── src/                         # Mã nguồn C++ cho ESP32
+│   ├── main.cpp                 # Điểm khởi chạy chính
+│   ├── lcd_module.cpp           # Điều khiển LCD I2C 1602
+│   ├── servo_module.cpp         # Điều khiển chốt mở cửa Servo
+│   ├── fingerprint_module.cpp   # Giao tiếp cảm biến vân tay AS608
+│   └── network_module.cpp       # HTTP Client/Server kết nối Flask
+├── include/                     # File cấu hình chân kết nối và thông số ESP32
+│   └── config.h
+├── platformio.ini               # Cấu hình nạp firmware PlatformIO
+│
+├── captured_proofs/             # Thư mục lưu ảnh chụp bằng chứng mỗi lượt ra vào
+├── templates/                   # Giao diện Dashboard HTML
 │   ├── index.html               # Trang chủ: Camera trực tiếp & Nhật ký thời gian thực
-│   ├── on_time.html             # Danh sách điểm danh đúng giờ hôm nay
-│   ├── late.html                # Báo cáo điểm danh muộn hôm nay
-│   └── statistics.html          # Bảng thống kê tần suất trong tháng
+│   ├── residents.html           # Quản lý danh sách cư dân các phòng trọ
+│   └── logs.html                # Lịch sử ra vào đầy đủ & Xuất Google Sheets
 ├── static/
-│   ├── style.css                # Định kiểu giao diện đồ họa phẳng 2D
-│   └── script.js                # Xử lý kết nối WebSocket và hiển thị dữ liệu
+│   ├── style.css                # Giao diện phẳng 2D hiện đại, chuẩn Plus Jakarta Sans
+│   └── script.js                # Xử lý WebSocket Socket.IO và sự kiện giao diện
 ├── app.py                       # Máy chủ Flask trung tâm điều phối hệ thống
-├── ai_vision.py                 # Module đọc camera và nhận diện khuôn mặt
-├── db_handler.py                # Module thao tác cơ sở dữ liệu SQLite
-└── requirements.txt             # Danh sách thư viện Python cần dùng
+├── db_handler.py                # Quản lý SQLite (bảng residents và access_logs)
+└── requirements.txt             # Thư viện Python cần thiết
 ```
 
 ---
 
-## 6. Hướng Dẫn Cài Đặt & Sử Dụng
+## 7. Hướng Dẫn Khởi Chạy
 
-### 1. Nạp chương trình cho ESP32
-1. Mở thư mục dự án bằng VS Code (đã cài tiện ích PlatformIO).
-2. Vào file `include/config.h`, chỉnh lại tên Wi-Fi, mật khẩu và IP của máy tính chạy server:
+### 1. Nạp code cho ESP32
+1. Mở thư mục dự án bằng VS Code (đã cài PlatformIO).
+2. Vào file `include/config.h`, cập nhật Wi-Fi và địa chỉ IP máy tính chạy server:
    ```cpp
    #define WIFI_SSID   "TEN_WIFI"
    #define WIFI_PASS   "MAT_KHAU"
    #define SERVER_URL  "http://IP_MAY_TINH:5000"
    ```
-3. Cắm cáp USB nối ESP32 với máy tính, bấm nút **Upload** trên PlatformIO để nạp code.
-4. Màn hình LCD hoặc Serial Monitor sẽ hiển thị địa chỉ IP của ESP32 sau khi kết nối thành công (ví dụ: `192.168.1.50`).
+3. Cắm cáp USB nối ESP32 với máy tính, nhấn biểu tượng **Upload** trên PlatformIO để nạp code.
 
-### 2. Khởi chạy Máy chủ AI & Dashboard
+### 2. Khởi chạy Máy chủ Flask & Dashboard
 1. Cài đặt các thư viện Python:
    ```bash
    pip install -r requirements.txt
    ```
 2. Cấu hình IP của ESP32 trong file `app.py`:
    ```python
-   ESP32_IP = "192.168.1.50"   # Điền địa chỉ IP của ESP32
+   ESP32_IP = "192.168.1.19"   # Địa chỉ IP của ESP32 hiển thị trên LCD
    ```
-3. Khởi chạy máy chủ:
+3. Khởi chạy server:
    ```bash
    python app.py
    ```
-4. Mở trình duyệt web và truy cập vào:
-   * **Trang chủ & Camera**: `http://localhost:5000/`
-   * **Xem danh sách đúng giờ**: `http://localhost:5000/on-time`
-   * **Xem danh sách đi muộn**: `http://localhost:5000/late`
-   * **Báo cáo tần suất tháng**: `http://localhost:5000/statistics`
+4. Mở trình duyệt web truy cập:
+   * **Màn hình Kiosk cửa cho Người thuê (Terminal 2FA)**: `http://localhost:5000/kiosk` *(Nhận diện khuôn mặt + Vân tay AS608 mở cửa, có nút Hủy/Quét lại)*
+   * **Trung Tâm Quản Trị Chủ Trọ**: `http://localhost:5000/` (Tự động chuyển tới `/login` nếu chưa đăng nhập)
+     * **Tên đăng nhập mặc định**: `admin`
+     * **Mật khẩu mặc định**: `admin123`
+     * *(Khuyến nghị đổi thông qua biến môi trường `ADMIN_USERNAME`, `ADMIN_PASSWORD` và `DEVICE_SECRET`)*
+   * **Các phân hệ quản trị dành riêng cho Chủ trọ**:
+     * **Bảng điều khiển trực tiếp (Dashboard)**: `http://localhost:5000/` *(Giám sát CCTV, chuyển luồng RTSP, mở cửa từ xa, xem nhật ký thời gian thực)*
+     * **Quản lý cư dân theo phòng**: `http://localhost:5000/residents` *(Sơ đồ ma trận phòng, thẻ cư dân VIP, tạm khóa quyền mở cửa, chỉnh sửa/xóa đồng bộ ESP32)*
+     * **Nhật ký & Bằng chứng ảnh**: `http://localhost:5000/logs` *(Xem bằng chứng ảnh chụp, bộ lọc đa tiêu chí, tải CSV UTF-8 BOM, đồng bộ Google Sheets)*
+     * **Cổng Tải Hệ Thống & Firmware**: `http://localhost:5000/download` *(Công khai — cho phép người khác tải trọn bộ mã nguồn, bản chạy 1-click và firmware ESP32)*
 
 ---
 
-## 7. Quy Chuẩn Đánh Giá Chuyên Cần
+## 8. Đóng Gói & Đưa Hệ Thống Lên Web Online 24/7 (Cloud Deployment)
 
-Hệ thống tự động tính toán dựa trên lần điểm danh đầu tiên trong ngày của từng nhân sự:
-* **Đúng giờ**: Thời điểm check-in lần đầu diễn ra lúc **08:00:00 sáng hoặc sớm hơn**.
-* **Đi muộn**: Thời điểm check-in lần đầu diễn ra **sau 08:00:00 sáng**.
-* **Tỷ lệ đúng giờ trong tháng**:
-  `Tỷ lệ đúng giờ (%) = (Số ngày đi làm đúng giờ / Tổng số ngày có mặt) * 100%`
+Để người khác có thể mở link web dùng ngay kể cả khi máy tính cá nhân của bạn **đã tắt**, hoặc tải về tự chạy:
+
+### Cách 1: Đưa lên Cloud 24/7 với Render / Railway / VPS (Docker)
+Dự án đã tích hợp sẵn `Dockerfile`, `docker-compose.yml` và `render.yaml`:
+* **Trên Render.com**: Push repo lên GitHub → tạo **Blueprint** (tự động đọc `render.yaml`) hoặc **Web Service (Docker)** → nhận đường link HTTPS công khai (ví dụ `https://aiot-guard.onrender.com`).
+* **Trên VPS / Server riêng**:
+  ```bash
+  docker compose up -d --build
+  ```
+* **Tính năng khi chạy Cloud**:
+  * Người truy cập bấm **"Bật Webcam Trình Duyệt"** tại `/kiosk` hoặc Dashboard để quét Face ID trực tiếp từ camera trình duyệt.
+  * Khi chưa kết nối ESP32 thật, hệ thống tự chuyển sang **Chế độ Mô Phỏng Vân Tay trên Web** (`ESP32_MODE=auto`) để trải nghiệm trọn vẹn quy trình 2FA.
+  * Truy cập `/download` để tải trực tiếp gói cài đặt về máy (`AIoT_Guard_System_Package.zip`, `AIoT_Guard_ESP32_Firmware.zip`).
+
+### Cách 2: Đóng gói bản tải về trên Windows
+Chạy lệnh sau để tạo các file đóng gói sẵn trong thư mục `dist/`:
+```bash
+python build_package.py
+# Hoặc thêm --exe nếu đã cài PyInstaller để đóng gói thành AIoT_Guard.exe
+python build_package.py --exe
+```
+Người nhận chỉ cần tải file `.zip` về, giải nén và chạy **`start_local.bat`**.

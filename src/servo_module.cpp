@@ -5,10 +5,11 @@
 
 // Đối tượng điều khiển động cơ Servo
 static Servo doorServo;
+static unsigned long doorUnlockStartTime = 0;
+static bool doorIsUnlocked = false;
 
 void servo_init() {
     // Phân bổ các bộ định thời (Hardware Timers) chuẩn cho ESP32 PWM
-    // Giúp tránh xung đột timer giữa Servo với các tác vụ PWM khác
     ESP32PWM::allocateTimer(0);
     ESP32PWM::allocateTimer(1);
     ESP32PWM::allocateTimer(2);
@@ -22,16 +23,32 @@ void servo_init() {
 
     // Mặc định ban đầu đưa servo về góc khóa (0 độ)
     doorServo.write(SERVO_LOCK_ANGLE);
+    delay(500);
+    doorServo.detach(); // Nhả servo khi ở trạng thái nghỉ để triệt tiêu dòng tĩnh và chống nhiễu nguồn 5V
 }
 
 void unlock_door(String user_name) {
-    // 1. Hiển thị thông báo trên LCD: Dòng 1 "Welcome", Dòng 2: tên người dùng
-    LCDModule::printMessage("Welcome", user_name);
-
-    // 2. Quay servo tới góc 90 độ (Mở cửa)
+    // 1. Kích hoạt servo và quay tới góc mở cửa (90 độ) ngay lập tức
+    doorServo.attach(SERVO_PIN, 500, 2400);
     doorServo.write(SERVO_UNLOCK_ANGLE);
 
-    // 3. Chờ 3 giây rồi quay về góc 0 độ (Đóng cửa)
-    delay(3000);
-    doorServo.write(SERVO_LOCK_ANGLE);
+    // 2. Ghi nhận mốc thời gian và đặt cờ mở cửa (Non-blocking)
+    doorUnlockStartTime = millis();
+    doorIsUnlocked = true;
+    Serial.printf("[Servo] Da mo chot cua (90 do) cho: %s\n", user_name.c_str());
+}
+
+void servo_update() {
+    // Kiểm tra nếu đã đủ thời gian mở cửa (3 giây) -> tự động đóng chốt và nhả servo
+    if (doorIsUnlocked && (millis() - doorUnlockStartTime >= DOOR_UNLOCK_TIME_MS)) {
+        doorServo.write(SERVO_LOCK_ANGLE);
+        delay(250); // Cho động cơ 250ms để kéo chốt về 0 độ
+        doorServo.detach(); // Nhả servo để chống rung và giảm tiêu thụ dòng
+        doorIsUnlocked = false;
+        Serial.println("[Servo] Da dong chot cua va nha nguon servo.");
+    }
+}
+
+bool is_door_open() {
+    return doorIsUnlocked;
 }

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}AIoT Guard - Quản Trị Hệ Thống An Ninh Nhà Trọ{% endblock %}</title>
+
+    <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Local Vendor Libraries (100% Offline trên mạng LAN nội bộ) -->
+    <script src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='vendor/sweetalert2.all.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='vendor/socket.io.min.js') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script>window.IS_ADMIN = {{ 'true' if is_admin else 'false' }};</script>
+
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="dashboard-body dark-theme">
+
+    <div class="dashboard-layout">
+        <!-- ===================================================================== -->
+        <!-- 1. SIDEBAR DÙNG CHUNG CHO TOÀN BỘ TRANG QUẢN TRỊ -->
+        <!-- ===================================================================== -->
+        <aside class="dashboard-sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-shield-icon">
+                    <i data-lucide="shield-check"></i>
+                </div>
+                <div class="brand-info">
+                    <h1 class="brand-name">AIoT Guard</h1>
+                    <span class="brand-version">v2.0 PRO • SECURITY</span>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <div class="nav-group-label">GIÁM SÁT TRỰC TIẾP</div>
+                <a href="/" class="sidebar-nav-item {{ 'active' if active_page == 'home' else '' }}">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>Trung Tâm Chỉ Huy</span>
+                </a>
+                <a href="/#room-matrix-section" class="sidebar-nav-item" onclick="if(window.location.pathname === '/') { scrollToRooms(); return false; }">
+                    <i data-lucide="grid"></i>
+                    <span>Sơ Đồ Phòng Trọ</span>
+                </a>
+                <a href="/kiosk" target="_blank" class="sidebar-nav-item kiosk-link">
+                    <i data-lucide="monitor"></i>
+                    <span>Màn Hình Kiosk Cửa</span>
+                    <span class="nav-badge-pill">CỬA</span>
+                </a>
+
+                <div class="nav-group-label">QUẢN TRỊ DỮ LIỆU</div>
+                <a href="/residents" class="sidebar-nav-item {{ 'active' if active_page == 'residents' else '' }}">
+                    <i data-lucide="users"></i>
+                    <span>Hồ Sơ Cư Dân</span>
+                    {% if residents_count is defined and residents_count is not none %}
+                        <span class="nav-count">{{ residents_count }}</span>
+                    {% elif residents is defined %}
+                        <span class="nav-count">{{ residents|length }}</span>
+                    {% endif %}
+                </a>
+                <a href="/logs" class="sidebar-nav-item {{ 'active' if active_page == 'logs' else '' }}">
+                    <i data-lucide="clipboard-list"></i>
+                    <span>Nhật Ký & Bằng Chứng</span>
+                    {% if logs is defined and active_page == 'logs' %}
+                        <span class="nav-count" id="sidebar-logs-count">{{ logs|length }}</span>
+                    {% endif %}
+                </a>
+                <a href="/api/export_csv" class="sidebar-nav-item">
+                    <i data-lucide="file-spreadsheet"></i>
+                    <span>Xuất Dữ Liệu Excel</span>
+                </a>
+                <a href="/download" target="_blank" class="sidebar-nav-item">
+                    <i data-lucide="download-cloud"></i>
+                    <span>Tải Bộ Cài & Firmware</span>
+                </a>
+
+                {% block sidebar_extra %}{% endblock %}
+            </nav>
+
+            <!-- Hardware Telemetry Widget at Sidebar Bottom -->
+            <div class="sidebar-telemetry-widget">
+                <div class="telemetry-header">
+                    <div class="telemetry-title">
+                        <span class="telemetry-dot online" id="telemetry-esp-dot"></span>
+                        <span>MẠCH IOT ESP32</span>
+                    </div>
+                    <span class="telemetry-ping" id="telemetry-esp-ping">12 ms</span>
+                </div>
+                <div class="telemetry-details">
+                    <div class="telemetry-row">
+                        <span>Địa chỉ IP:</span>
+                        <strong id="telemetry-esp-ip">192.168.1.19</strong>
+                    </div>
+                    <div class="telemetry-row">
+                        <span>Sóng Wi-Fi:</span>
+                        <strong id="telemetry-esp-rssi">-54 dBm</strong>
+                    </div>
+                    <div class="telemetry-row">
+                        <span>Bộ nhớ AS608:</span>
+                        <strong id="telemetry-fp-capacity">Sẵn sàng</strong>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ===================================================================== -->
+        <!-- 2. MAIN WORKSPACE (Topbar + Bento Grid) -->
+        <!-- ===================================================================== -->
+        <div class="dashboard-content">
+            <!-- Smart Topbar (64px) -->
+            <header class="dashboard-topbar">
+                <div class="topbar-left">
+                    {% block breadcrumbs %}
+                    <div class="topbar-breadcrumbs">
+                        <span>Hệ Thống</span>
+                        <i data-lucide="chevron-right"></i>
+                        <span class="current">Bảng Điều Khiển</span>
+                    </div>
+                    {% endblock %}
+                    {% block topbar_clock %}{% endblock %}
+                </div>
+
+                <div class="topbar-center">
+                    {% block topbar_center %}{% endblock %}
+                </div>
+
+                <div class="topbar-right">
+                    {% block topbar_actions %}{% endblock %}
+
+                    <div class="topbar-divider"></div>
+
+                    <!-- Profile & Logout -->
+                    <div class="topbar-user-profile">
+                        <div class="user-avatar-badge">
+                            <i data-lucide="user-check"></i>
+                        </div>
+                        <div class="user-details">
+                            <span class="user-name">Chủ Trọ</span>
+                            <span class="user-role">Quản Trị Viên</span>
+                        </div>
+                        <a href="/logout" class="btn-topbar-logout" title="Đăng xuất">
+                            <i data-lucide="log-out"></i>
+                        </a>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Main Content Area -->
+            <main class="dashboard-bento">
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+
+    <!-- Modals Block -->
+    {% block modals %}{% endblock %}
+
+    <!-- Core Script -->
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+        });
+    </script>
+
+    <!-- Page Specific Scripts -->
+    {% block scripts %}{% endblock %}
+</body>
+</html>
