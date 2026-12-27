@@ -4178,3 +4178,535 @@ body {
     color: #4ade80;
     font-weight: 700;
 }
+
+/* =============================================================================
+   19. MOBILE & TABLET RESPONSIVE DESIGN (ĐIỆN THOẠI & MÁY TÍNH BẢNG)
+   ============================================================================= */
+
+/* Nút mở/đóng drawer & thanh điều hướng dưới màn hình (ẩn mặc định trên Desktop) */
+.btn-mobile-menu,
+.btn-sidebar-close,
+.sidebar-backdrop,
+.mobile-bottom-nav {
+    display: none;
+}
+
+.btn-kiosk-admin.btn-cam-enable {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.4);
+    color: #34d399;
+    cursor: pointer;
+}
+
+.kiosk-top-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+/* --- TABLET & MOBILE CHUNG (<= 992px) --- */
+@media (max-width: 992px) {
+    /* Sidebar chuyển thành Off-Canvas Drawer trượt từ trái */
+    .dashboard-sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        height: 100vh;
+        width: 280px;
+        max-width: 82vw;
+        transform: translateX(-105%);
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        z-index: 1200;
+        box-shadow: 12px 0 40px rgba(0, 0, 0, 0.75);
+    }
+
+    .dashboard-sidebar.mobile-open {
+        transform: translateX(0);
+    }
+
+    .sidebar-backdrop.show {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(3, 6, 14, 0.75);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        z-index: 1150;
+    }
+
+    .btn-sidebar-close {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-left: auto;
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid var(--border-glass-light);
+        color: #fff;
+        cursor: pointer;
+    }
+
+    .btn-sidebar-close svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .btn-mobile-menu {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid var(--border-glass-light);
+        color: #fff;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .btn-mobile-menu svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    /* Topbar gọn gàng, hỗ trợ xuống dòng khi màn hình hẹp */
+    .dashboard-topbar {
+        height: auto;
+        min-height: 60px;
+        padding: 10px 16px;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .topbar-left {
+        gap: 10px;
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .topbar-breadcrumbs {
+        font-size: 12.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .topbar-clock {
+        display: none;
+    }
+
+    .topbar-center {
+        order: 3;
+        width: 100%;
+    }
+
+    .quick-search-box {
+        width: 100%;
+        padding: 7px 12px;
+    }
+
+    .quick-search-box kbd {
+        display: none;
+    }
+
+    .topbar-right {
+        gap: 8px;
+    }
+
+    .topbar-divider,
+    .user-details {
+        display: none;
+    }
+
+    .topbar-user-profile {
+        padding: 4px 6px;
+        gap: 4px;
+    }
+
+    .btn-remote-unlock {
+        padding: 8px 12px;
+        font-size: 12.5px;
+    }
+
+    /* Không gian nội dung chính + chừa chỗ cho Bottom Navigation Bar */
+    .dashboard-bento {
+        padding: 16px 14px 88px;
+        gap: 16px;
+    }
+
+    .bento-card {
+        padding: 16px;
+        border-radius: 14px;
+    }
+
+    /* Thanh Bottom Navigation Bar chuẩn ứng dụng điện thoại */
+    .mobile-bottom-nav {
+        display: flex;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 1050;
+        background: rgba(11, 16, 28, 0.96);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-top: 1px solid var(--border-glass-light);
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+        justify-content: space-around;
+        align-items: center;
+        box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.55);
+    }
+
+    .mobile-nav-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        flex: 1;
+        padding: 6px 4px;
+        border-radius: 10px;
+        color: var(--text-secondary);
+        text-decoration: none;
+        font-size: 10.5px;
+        font-weight: 700;
+        background: none;
+        border: none;
+        cursor: pointer;
+        transition: all 0.18s ease;
+    }
+
+    .mobile-nav-item svg {
+        width: 19px;
+        height: 19px;
+    }
+
+    .mobile-nav-item.active {
+        color: #60a5fa;
+        background: rgba(59, 130, 246, 0.14);
+    }
+
+    .mobile-nav-item.kiosk {
+        color: #34d399;
+    }
+
+    /* Card Headers & Action Buttons */
+    .card-header-clean {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .header-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .header-actions > button,
+    .header-actions > a {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    /* Kiosk cho phép cuộn dọc trên điện thoại & tablet */
+    .kiosk-body {
+        height: auto;
+        min-height: 100vh;
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+
+    .kiosk-header {
+        height: auto;
+        padding: 12px 16px;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .kiosk-main {
+        padding: 14px 14px 28px;
+        gap: 16px;
+    }
+
+    .kiosk-video-container {
+        aspect-ratio: 4 / 3;
+        min-height: 240px;
+    }
+}
+
+/* --- ĐIỆN THOẠI CỠ NHỎ & TRUNG BÌNH (<= 640px) --- */
+@media (max-width: 640px) {
+    .topbar-breadcrumbs span:first-child,
+    .topbar-breadcrumbs svg {
+        display: none;
+    }
+
+    .btn-remote-unlock span {
+        display: none;
+    }
+
+    .btn-remote-unlock {
+        padding: 9px 11px;
+    }
+
+    .kpi-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .kpi-value {
+        font-size: 22px;
+    }
+
+    .video-monitor-img {
+        min-height: 220px;
+        max-height: 320px;
+    }
+
+    .monitor-hud-tag.top-left {
+        top: 8px;
+        left: 8px;
+        font-size: 9.5px;
+        padding: 4px 8px;
+        max-width: calc(100% - 16px);
+    }
+
+    .monitor-action-bar {
+        bottom: 8px;
+        right: 8px;
+        gap: 6px;
+    }
+
+    .btn-monitor-tool {
+        width: 32px;
+        height: 32px;
+    }
+
+    /* Pipeline 2FA xếp dọc dễ đọc trên điện thoại */
+    .horizontal-stepper-pipeline {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 14px;
+    }
+
+    .pipe-line {
+        width: 2px;
+        height: 14px;
+        margin: 0 0 0 15px;
+        flex: none;
+    }
+
+    /* Residents page */
+    .room-selection-bento {
+        padding: 14px;
+    }
+
+    .floor-filter-pills {
+        width: 100%;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .btn-floor-pill {
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .search-input-box {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .view-toggle-buttons {
+        width: 100%;
+    }
+
+    .btn-toggle-view {
+        flex: 1;
+        justify-content: center;
+    }
+
+    .room-tabs-track {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+    }
+
+    .showcase-banner {
+        padding: 14px;
+    }
+
+    .showcase-meta-tags {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .occupants-flex-grid.single-col,
+    .occupants-flex-grid.two-cols {
+        grid-template-columns: 1fr;
+    }
+
+    .resident-vip-card {
+        padding: 16px;
+    }
+
+    .vip-actions-row {
+        flex-wrap: wrap;
+    }
+
+    .btn-vip-action.lock-toggle {
+        flex: 1 1 100%;
+    }
+
+    /* Kiosk Mobile */
+    .kiosk-brand {
+        gap: 10px;
+        flex: 1 1 100%;
+    }
+
+    .kiosk-title {
+        font-size: 15px;
+    }
+
+    .kiosk-subtitle {
+        font-size: 11px;
+    }
+
+    .kiosk-clock-box {
+        padding: 4px 12px;
+        flex-direction: row;
+        gap: 8px;
+        align-items: baseline;
+    }
+
+    .kiosk-clock {
+        font-size: 15px;
+    }
+
+    .kiosk-date {
+        font-size: 10px;
+    }
+
+    .kiosk-top-actions {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .btn-kiosk-admin {
+        padding: 7px 11px;
+        font-size: 12px;
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    .hide-on-xs {
+        display: none;
+    }
+
+    .hud-badge-status {
+        top: 10px;
+        left: 10px;
+        font-size: 10px;
+        padding: 4px 8px;
+    }
+
+    .hud-corner {
+        width: 18px;
+        height: 18px;
+    }
+
+    .hud-corner.top-left { top: 10px; left: 10px; }
+    .hud-corner.top-right { top: 10px; right: 10px; }
+    .hud-corner.bottom-left { bottom: 10px; left: 10px; }
+    .hud-corner.bottom-right { bottom: 10px; right: 10px; }
+
+    .kiosk-camera-footer {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        padding: 10px 14px;
+    }
+
+    .kiosk-stepper-panel {
+        padding: 16px;
+    }
+
+    .kiosk-step-card {
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .welcome-avatar-wrapper {
+        width: 100px;
+        height: 100px;
+        border-radius: 20px;
+    }
+
+    .welcome-name {
+        font-size: 22px;
+    }
+
+    /* Modals & Wizard trên điện thoại */
+    .modern-modal,
+    .bento-modal-backdrop {
+        padding: 10px;
+        align-items: flex-end;
+    }
+
+    .wizard-modal-card,
+    .modal-card,
+    .split-lightbox-card {
+        max-height: 92vh;
+        overflow-y: auto;
+        border-radius: 16px;
+    }
+
+    .wizard-stepper-header {
+        padding: 12px 14px;
+        gap: 6px;
+    }
+
+    .wiz-label {
+        font-size: 11px;
+    }
+
+    .wiz-line {
+        margin: 0 6px;
+    }
+
+    .wizard-body {
+        padding: 16px;
+    }
+
+    .form-grid-2,
+    .face-scan-wrapper,
+    .fp-wizard-container {
+        grid-template-columns: 1fr;
+    }
+
+    .wizard-footer {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .wizard-footer button {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    .login-card {
+        padding: 26px 18px;
+    }
+
+    .portal-hero {
+        padding: 22px 18px;
+    }
+}

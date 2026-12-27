@@ -16,7 +16,7 @@ DIST_DIR = os.path.join(ROOT_DIR, "dist")
 EXCLUDE_DIRS = {
     ".git", ".venv", ".pio", ".vscode", "__pycache__", "dist", "build", "captured_proofs", "cloud_data"
 }
-EXCLUDE_EXTS = {".pyc", ".pyo", ".db", ".log"}
+EXCLUDE_EXTS = {".pyc", ".pyo", ".db", ".log", ".pptx"}
 
 
 def build_zip(output_path: str, include_roots=None):

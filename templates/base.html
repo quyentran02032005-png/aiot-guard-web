@@ -2,7 +2,10 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#090d16">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>{% block title %}AIoT Guard - Quản Trị Hệ Thống An Ninh Nhà Trọ{% endblock %}</title>
 
     <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
@@ -22,11 +25,13 @@
 </head>
 <body class="dashboard-body dark-theme">
 
+    <div id="sidebar-backdrop" class="sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
+
     <div class="dashboard-layout">
         <!-- ===================================================================== -->
         <!-- 1. SIDEBAR DÙNG CHUNG CHO TOÀN BỘ TRANG QUẢN TRỊ -->
         <!-- ===================================================================== -->
-        <aside class="dashboard-sidebar">
+        <aside class="dashboard-sidebar" id="dashboard-sidebar">
             <div class="sidebar-brand">
                 <div class="brand-shield-icon">
                     <i data-lucide="shield-check"></i>
@@ -35,6 +40,9 @@
                     <h1 class="brand-name">AIoT Guard</h1>
                     <span class="brand-version">v2.0 PRO • SECURITY</span>
                 </div>
+                <button type="button" class="btn-sidebar-close" onclick="toggleMobileSidebar(false)" aria-label="Đóng menu">
+                    <i data-lucide="x"></i>
+                </button>
             </div>
 
             <nav class="sidebar-nav">
@@ -115,6 +123,9 @@
             <!-- Smart Topbar (64px) -->
             <header class="dashboard-topbar">
                 <div class="topbar-left">
+                    <button type="button" class="btn-mobile-menu" onclick="toggleMobileSidebar(true)" aria-label="Mở menu điều hướng">
+                        <i data-lucide="menu"></i>
+                    </button>
                     {% block breadcrumbs %}
                     <div class="topbar-breadcrumbs">
                         <span>Hệ Thống</span>
@@ -156,6 +167,30 @@
             </main>
         </div>
     </div>
+
+    <!-- Mobile Bottom Navigation Bar (hiển thị trên điện thoại <= 992px) -->
+    <nav class="mobile-bottom-nav" aria-label="Điều hướng di động">
+        <a href="/" class="mobile-nav-item {{ 'active' if active_page == 'home' else '' }}">
+            <i data-lucide="layout-dashboard"></i>
+            <span>Chỉ Huy</span>
+        </a>
+        <a href="/residents" class="mobile-nav-item {{ 'active' if active_page == 'residents' else '' }}">
+            <i data-lucide="users"></i>
+            <span>Cư Dân</span>
+        </a>
+        <a href="/kiosk" class="mobile-nav-item kiosk">
+            <i data-lucide="scan-face"></i>
+            <span>Kiosk</span>
+        </a>
+        <a href="/logs" class="mobile-nav-item {{ 'active' if active_page == 'logs' else '' }}">
+            <i data-lucide="clipboard-list"></i>
+            <span>Nhật Ký</span>
+        </a>
+        <button type="button" class="mobile-nav-item" onclick="toggleMobileSidebar(true)">
+            <i data-lucide="menu"></i>
+            <span>Thêm</span>
+        </button>
+    </nav>
 
     <!-- Modals Block -->
     {% block modals %}{% endblock %}

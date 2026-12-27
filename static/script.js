@@ -973,8 +973,25 @@ function pollSystemHealth() {
 setInterval(pollSystemHealth, 10000);
 
 // =============================================================================
-// 13. TÌM KIẾM NHANH TOÀN CỤC (CTRL + K)
+// 13. TÌM KIẾM NHANH TOÀN CỤC (CTRL + K) & MENU ĐIỆN THOẠI (MOBILE DRAWER)
 // =============================================================================
+
+function toggleMobileSidebar(forceOpen) {
+    const sidebar = document.getElementById('dashboard-sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    if (!sidebar) return;
+
+    const shouldOpen = (forceOpen !== undefined) ? forceOpen : !sidebar.classList.contains('mobile-open');
+    if (shouldOpen) {
+        sidebar.classList.add('mobile-open');
+        if (backdrop) backdrop.classList.add('show');
+        document.body.style.overflow = 'hidden';
+    } else {
+        sidebar.classList.remove('mobile-open');
+        if (backdrop) backdrop.classList.remove('show');
+        document.body.style.overflow = '';
+    }
+}
 
 document.addEventListener('keydown', function(e) {
     if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
@@ -983,6 +1000,7 @@ document.addEventListener('keydown', function(e) {
         if (searchInput) searchInput.focus();
     }
     if (e.key === 'Escape') {
+        toggleMobileSidebar(false);
         closeEnrollWizardModal();
         closeLcdMessageModal();
         const proofModal = document.getElementById('proof-modal');
@@ -1200,12 +1218,21 @@ let g_browser_cam_stream = null;
 let g_browser_cam_timer = null;
 let g_browser_cam_video = null;
 let g_browser_cam_canvas = null;
+let g_browser_cam_facing = 'user';
 
 function toggleBrowserCamera() {
     if (g_browser_cam_stream) {
         stopBrowserCamera();
     } else {
         startBrowserCamera();
+    }
+}
+
+async function flipBrowserCamera() {
+    g_browser_cam_facing = (g_browser_cam_facing === 'user') ? 'environment' : 'user';
+    if (g_browser_cam_stream) {
+        stopBrowserCamera(true);
+        await startBrowserCamera();
     }
 }
 
@@ -1217,7 +1244,7 @@ async function startBrowserCamera() {
 
     try {
         g_browser_cam_stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+            video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: g_browser_cam_facing },
             audio: false
         });
 
@@ -1241,7 +1268,13 @@ async function startBrowserCamera() {
         clearInterval(g_browser_cam_timer);
         g_browser_cam_timer = setInterval(() => {
             if (!g_browser_cam_stream || !socket || !g_browser_cam_video.videoWidth) return;
-            ctx.drawImage(g_browser_cam_video, 0, 0, 640, 480);
+            const vw = g_browser_cam_video.videoWidth;
+            const vh = g_browser_cam_video.videoHeight;
+            if (g_browser_cam_canvas.width !== vw || g_browser_cam_canvas.height !== vh) {
+                g_browser_cam_canvas.width = vw;
+                g_browser_cam_canvas.height = vh;
+            }
+            ctx.drawImage(g_browser_cam_video, 0, 0, vw, vh);
             const dataUrl = g_browser_cam_canvas.toDataURL('image/jpeg', 0.65);
             socket.emit('browser_frame', { image: dataUrl });
         }, 100); // ~10 FPS mượt và nhẹ băng thông Cloud
@@ -1253,7 +1286,7 @@ async function startBrowserCamera() {
     }
 }
 
-function stopBrowserCamera() {
+function stopBrowserCamera(keepBrowserMode = false) {
     clearInterval(g_browser_cam_timer);
     g_browser_cam_timer = null;
 
@@ -1261,21 +1294,25 @@ function stopBrowserCamera() {
         g_browser_cam_stream.getTracks().forEach(t => t.stop());
         g_browser_cam_stream = null;
     }
-    if (socket) socket.emit('browser_camera_state', { enabled: false });
+    if (!keepBrowserMode && socket) socket.emit('browser_camera_state', { enabled: false });
     updateBrowserCamButton(false);
 }
 
 function updateBrowserCamButton(active) {
     const btn = document.getElementById('btn-browser-cam-toggle');
     const lbl = document.getElementById('browser-cam-label');
+    const flipBtn = document.getElementById('btn-flip-cam');
+    if (flipBtn) {
+        flipBtn.style.display = active ? 'inline-flex' : 'none';
+    }
     if (!btn || !lbl) return;
     if (active) {
-        lbl.innerText = 'Tắt Webcam Trình Duyệt';
+        lbl.innerText = 'Tắt Webcam';
         btn.style.background = 'rgba(239, 68, 68, 0.2)';
         btn.style.borderColor = 'rgba(239, 68, 68, 0.45)';
         btn.style.color = '#f87171';
     } else {
-        lbl.innerText = 'Bật Webcam Trình Duyệt';
+        lbl.innerText = 'Bật Webcam';
         btn.style.background = '';
         btn.style.borderColor = '';
         btn.style.color = '';

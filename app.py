@@ -1225,7 +1225,7 @@ def _build_clean_zip_stream(include_roots=None, exclude_dirs=None, exclude_exts=
     exclude_dirs = exclude_dirs or {
         '.git', '.venv', '.pio', '__pycache__', '.vscode', 'dist', 'build', 'captured_proofs'
     }
-    exclude_exts = exclude_exts or {'.pyc', '.pyo', '.db', '.log'}
+    exclude_exts = exclude_exts or {'.pyc', '.pyo', '.db', '.log', '.pptx'}
     buf = io.BytesIO()
 
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
