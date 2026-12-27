@@ -175,7 +175,9 @@
 
                         <!-- Khung Video Stream -->
                         <div class="video-monitor-wrapper">
-                            <img src="/video_feed" alt="Video Stream" class="video-monitor-img">
+                            <img src="/video_feed" alt="Video Stream" class="video-monitor-img" data-stream="mjpeg">
+                            <video class="local-webcam-video" playsinline webkit-playsinline autoplay muted style="display: none;"></video>
+                            <canvas class="local-ai-canvas" style="display: none;"></canvas>
                             
                             <!-- HUD Info Floating Badges -->
                             <div class="monitor-hud-tag top-left">
@@ -451,7 +453,9 @@
                 <div class="wizard-tab-content" id="wiz-tab-2">
                     <div class="face-scan-wrapper">
                         <div class="face-camera-box">
-                            <img src="/video_feed" alt="Camera Scan" class="face-scan-feed">
+                            <img src="/video_feed" alt="Camera Scan" class="face-scan-feed" data-stream="mjpeg">
+                            <video class="local-webcam-video" playsinline webkit-playsinline autoplay muted style="display: none;"></video>
+                            <canvas class="local-ai-canvas" style="display: none;"></canvas>
                             <div class="face-circle-target">
                                 <div class="target-ring-scanner"></div>
                             </div>

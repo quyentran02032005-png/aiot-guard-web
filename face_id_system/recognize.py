@@ -91,6 +91,12 @@ class FaceIDRecognizer:
 
         self.capture_thread = None
         self.inference_thread = None
+        # Khởi tạo khung hình chờ ngay lập tức để /video_feed không bao giờ trống khi mới bật server
+        self.raw_frame = self._build_standby_frame(
+            "AIOT GUARD // CAMERA STANDBY",
+            "DANG KHOI TAO LUONG CAMERA...",
+            "Neu dung tren Web/Dien thoai, hay bam 'Bat Webcam'"
+        )
 
     @staticmethod
     def _make_hud_state(target_pose="CENTER", current_pose="NONE", samples=0, total=15, instruction=None, warning=""):
@@ -582,3 +588,26 @@ class FaceIDRecognizer:
     def get_annotated_frame(self) -> np.ndarray:
         """Alias tương thích với app.py."""
         return self.get_latest_frame()
+
+    def get_overlay_state(self) -> dict:
+        """Trả về trạng thái bounding box / enrollment HUD để trình duyệt điện thoại tự vẽ ở 30 FPS."""
+        with self.lock:
+            w = int(self.raw_frame.shape[1]) if self.raw_frame is not None else config.CAMERA_WIDTH
+            h = int(self.raw_frame.shape[0]) if self.raw_frame is not None else config.CAMERA_HEIGHT
+            return {
+                "width": w,
+                "height": h,
+                "fps": round(self.fps, 1),
+                "is_enrolling": self.is_enrolling,
+                "is_paused": self.is_paused,
+                "paused_name": self.paused_user_name,
+                "enroll_hud": dict(self.enroll_hud_state) if self.is_enrolling else None,
+                "faces": [
+                    {
+                        "bbox": r["bbox"],
+                        "label": r["label"],
+                        "score": round(float(r["score"]), 3)
+                    }
+                    for r in self.tracked_faces
+                ]
+            }

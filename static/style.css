@@ -4204,6 +4204,25 @@ body {
     gap: 10px;
 }
 
+.local-webcam-video,
+.local-ai-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 2;
+}
+
+.local-webcam-video.mirrored {
+    transform: scaleX(-1);
+}
+
+.local-ai-canvas {
+    z-index: 3;
+    pointer-events: none;
+}
+
 /* --- TABLET & MOBILE CHUNG (<= 992px) --- */
 @media (max-width: 992px) {
     /* Sidebar chuyển thành Off-Canvas Drawer trượt từ trái */

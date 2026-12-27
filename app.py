@@ -302,13 +302,33 @@ class MjpegBroadcaster:
                     last_seq = self._frame_seq
 
                 if frame_bytes:
-                    yield (b'--frame\r\n'
-                           b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+                    header = (
+                        b'--frame\r\n'
+                        b'Content-Type: image/jpeg\r\n'
+                        + f'Content-Length: {len(frame_bytes)}\r\n\r\n'.encode('ascii')
+                    )
+                    yield header + frame_bytes + b'\r\n'
                 else:
                     time.sleep(0.03)
         finally:
             with self._lock:
                 self._active_clients = max(0, self._active_clients - 1)
+
+    def get_single_jpeg(self) -> bytes:
+        """Trả về 1 khung hình JPEG mới nhất cho trình duyệt di động (fallback khi MJPEG bị chặn)."""
+        with self._condition:
+            if self._latest_jpeg is not None:
+                return self._latest_jpeg
+        frame = self.vision.get_annotated_frame()
+        if frame is None:
+            return b''
+        ret, buf = cv2.imencode('.jpg', frame, self.encode_params)
+        if not ret:
+            return b''
+        jpeg_bytes = buf.tobytes()
+        with self._condition:
+            self._latest_jpeg = jpeg_bytes
+        return jpeg_bytes
 
 mjpeg_broadcaster = MjpegBroadcaster(ai_vision)
 mjpeg_broadcaster.start()
@@ -377,10 +397,27 @@ def logs_page():
 @app.route('/video_feed')
 def video_feed():
     """Luồng video trực tiếp từ camera (Single-Producer Multi-Consumer)."""
-    return Response(
+    resp = Response(
         mjpeg_broadcaster.generate(),
         mimetype='multipart/x-mixed-replace; boundary=frame'
     )
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    resp.headers['Pragma'] = 'no-cache'
+    resp.headers['X-Accel-Buffering'] = 'no'
+    return resp
+
+
+@app.route('/api/video_frame.jpg')
+def video_frame_jpeg():
+    """Ảnh JPEG đơn cho điện thoại / trình duyệt không hỗ trợ MJPEG stream."""
+    jpeg_bytes = mjpeg_broadcaster.get_single_jpeg()
+    if not jpeg_bytes:
+        return Response(status=204)
+    resp = make_response(jpeg_bytes)
+    resp.headers['Content-Type'] = 'image/jpeg'
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    resp.headers['Pragma'] = 'no-cache'
+    return resp
 
 @app.route('/proofs/<path:filename>')
 @admin_required
@@ -1030,6 +1067,35 @@ def handle_browser_frame(data):
             ai_vision.push_external_frame(frame)
     except Exception:
         pass
+
+
+@app.route('/api/browser_frame', methods=['POST'])
+def api_browser_frame():
+    """Nhận khung hình từ Webcam điện thoại/trình duyệt qua HTTP POST (ổn định hơn WebSocket qua mạng 4G/Cloud)."""
+    raw_bytes = None
+    if request.content_type and 'image/jpeg' in request.content_type:
+        raw_bytes = request.get_data()
+    else:
+        data = request.get_json(silent=True) or {}
+        img_data = data.get('image')
+        if img_data and isinstance(img_data, str):
+            if ',' in img_data:
+                img_data = img_data.split(',', 1)[1]
+            try:
+                raw_bytes = base64.b64decode(img_data)
+            except Exception:
+                raw_bytes = None
+
+    if raw_bytes:
+        try:
+            np_arr = np.frombuffer(raw_bytes, dtype=np.uint8)
+            frame = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+            if frame is not None:
+                ai_vision.push_external_frame(frame)
+        except Exception:
+            pass
+
+    return jsonify({"status": "ok", "overlay": ai_vision.get_overlay_state()}), 200
 
 
 @app.route('/api/camera/status')

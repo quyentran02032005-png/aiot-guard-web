@@ -1211,14 +1211,89 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 // =============================================================================
-// 16. WEBCAM TRÌNH DUYỆT (CLOUD / WEB STREAMING QUA GETUSERMEDIA)
+// 16. WEBCAM ĐIỆN THOẠI / TRÌNH DUYỆT + HIỂN THỊ TRỰC TIẾP & FALLBACK DI ĐỘNG
 // =============================================================================
 
 let g_browser_cam_stream = null;
-let g_browser_cam_timer = null;
-let g_browser_cam_video = null;
+let g_browser_cam_running = false;
 let g_browser_cam_canvas = null;
 let g_browser_cam_facing = 'user';
+let g_mjpeg_fallback_active = false;
+let g_last_overlay = null;
+
+// Tự động chuyển sang ảnh JPEG polling nếu điện thoại / proxy không hiển thị được MJPEG
+function initVideoFeedFallback() {
+    const imgs = document.querySelectorAll('img[data-stream="mjpeg"]');
+    if (!imgs.length) return;
+
+    imgs.forEach((img) => {
+        let loadedOnce = false;
+        img.addEventListener('load', () => {
+            loadedOnce = true;
+        });
+        img.addEventListener('error', () => {
+            if (!g_browser_cam_running) startSnapshotPolling();
+        });
+        setTimeout(() => {
+            if (!loadedOnce && !g_browser_cam_running && img.naturalWidth === 0) {
+                startSnapshotPolling();
+            }
+        }, 2500);
+    });
+}
+
+function startSnapshotPolling() {
+    if (g_mjpeg_fallback_active) return;
+    g_mjpeg_fallback_active = true;
+    console.log('[Camera] Kích hoạt chế độ ảnh tương thích di động (/api/video_frame.jpg)');
+
+    const imgs = document.querySelectorAll('img[data-stream="mjpeg"]');
+    imgs.forEach((img) => {
+        let active = true;
+        const scheduleNext = () => {
+            if (!active || g_browser_cam_running) {
+                setTimeout(scheduleNext, 350);
+                return;
+            }
+            const loader = new Image();
+            loader.onload = () => {
+                img.src = loader.src;
+                setTimeout(scheduleNext, 140);
+            };
+            loader.onerror = () => {
+                setTimeout(scheduleNext, 500);
+            };
+            loader.src = '/api/video_frame.jpg?t=' + Date.now();
+        };
+        scheduleNext();
+    });
+}
+
+function restartCameraStream() {
+    if (g_browser_cam_running) {
+        stopBrowserCamera(true);
+        startBrowserCamera();
+        return;
+    }
+    const imgs = document.querySelectorAll('img[data-stream="mjpeg"]');
+    imgs.forEach((img) => {
+        img.src = (g_mjpeg_fallback_active ? '/api/video_frame.jpg?t=' : '/video_feed?t=') + Date.now();
+    });
+}
+
+function toggleFullscreenVideo() {
+    const el = document.querySelector('.video-monitor-wrapper') || document.querySelector('.kiosk-video-container');
+    if (!el) return;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+        el.requestFullscreen().catch(() => {});
+    } else if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+    }
+}
+
+function triggerSnapshot() {
+    window.open('/api/video_frame.jpg?t=' + Date.now(), '_blank');
+}
 
 function toggleBrowserCamera() {
     if (g_browser_cam_stream) {
@@ -1236,9 +1311,130 @@ async function flipBrowserCamera() {
     }
 }
 
+function attachStreamToLocalVideos(stream) {
+    const videos = document.querySelectorAll('video.local-webcam-video');
+    const canvases = document.querySelectorAll('canvas.local-ai-canvas');
+    const mjpegImgs = document.querySelectorAll('img[data-stream="mjpeg"]');
+    const mirror = (g_browser_cam_facing === 'user');
+
+    mjpegImgs.forEach((img) => {
+        img.style.display = stream ? 'none' : '';
+    });
+
+    videos.forEach((vid) => {
+        vid.setAttribute('playsinline', '');
+        vid.setAttribute('webkit-playsinline', '');
+        vid.muted = true;
+        vid.autoplay = true;
+        if (stream) {
+            vid.srcObject = stream;
+            vid.style.display = 'block';
+            vid.classList.toggle('mirrored', mirror);
+            const p = vid.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+        } else {
+            vid.srcObject = null;
+            vid.style.display = 'none';
+        }
+    });
+
+    canvases.forEach((cvs) => {
+        cvs.style.display = stream ? 'block' : 'none';
+        if (!stream) {
+            const cctx = cvs.getContext('2d');
+            if (cctx) cctx.clearRect(0, 0, cvs.width, cvs.height);
+        }
+    });
+}
+
+function drawOverlayOnCanvases(overlay) {
+    if (!overlay) return;
+    g_last_overlay = overlay;
+    const mirror = (g_browser_cam_facing === 'user');
+    const canvases = document.querySelectorAll('canvas.local-ai-canvas');
+
+    canvases.forEach((cvs) => {
+        const parent = cvs.parentElement;
+        if (!parent || parent.offsetParent === null) return;
+        const cw = parent.clientWidth || 640;
+        const ch = parent.clientHeight || 480;
+        if (cvs.width !== cw || cvs.height !== ch) {
+            cvs.width = cw;
+            cvs.height = ch;
+        }
+        const ctx = cvs.getContext('2d');
+        if (!ctx) return;
+        ctx.clearRect(0, 0, cw, ch);
+
+        const srcW = overlay.width || 640;
+        const srcH = overlay.height || 480;
+        // Quy đổi tọa độ từ frame gốc (srcW x srcH) sang khung hiển thị object-fit: cover (cw x ch)
+        const scale = Math.max(cw / srcW, ch / srcH);
+        const offsetX = (cw - srcW * scale) / 2;
+        const offsetY = (ch - srcH * scale) / 2;
+
+        if (overlay.is_paused) {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.fillRect(0, 0, cw, 54);
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = 'bold 14px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`ĐÃ NHẬN DIỆN: ${overlay.paused_name || ''}`, 14, 24);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '12px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText('Vui lòng xác thực vân tay để mở cửa...', 14, 44);
+            return;
+        }
+
+        if (overlay.is_enrolling && overlay.enroll_hud) {
+            const eh = overlay.enroll_hud;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+            ctx.fillRect(12, 12, cw - 24, 52);
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = 'bold 13px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`Face ID: ${eh.samples_captured}/${eh.total_samples} — ${eh.instruction || ''}`, 22, 34);
+            if (eh.warning_msg) {
+                ctx.fillStyle = '#f87171';
+                ctx.font = '12px "Plus Jakarta Sans", sans-serif';
+                ctx.fillText(eh.warning_msg, 22, 54);
+            }
+        }
+
+        const faces = overlay.faces || [];
+        faces.forEach((f) => {
+            if (!f.bbox || f.bbox.length < 4) return;
+            let [x1, y1, x2, y2] = f.bbox;
+            if (mirror) {
+                const nx1 = srcW - x2;
+                const nx2 = srcW - x1;
+                x1 = nx1;
+                x2 = nx2;
+            }
+            const dx = x1 * scale + offsetX;
+            const dy = y1 * scale + offsetY;
+            const dw = (x2 - x1) * scale;
+            const dh = (y2 - y1) * scale;
+            const known = f.label && f.label !== 'Unknown';
+            const color = known ? '#4ade80' : '#f87171';
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(dx, dy, dw, dh);
+
+            const text = known ? `${f.label} ${Math.round((f.score || 0) * 100)}%` : 'Người lạ';
+            ctx.font = 'bold 12px "Plus Jakarta Sans", sans-serif';
+            const tw = ctx.measureText(text).width + 12;
+            const tagY = Math.max(0, dy - 22);
+            ctx.fillStyle = color;
+            ctx.fillRect(dx, tagY, tw, 20);
+            ctx.fillStyle = '#090d16';
+            ctx.fillText(text, dx + 6, tagY + 14);
+        });
+    });
+}
+
 async function startBrowserCamera() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        alert('Trình duyệt không hỗ trợ truy cập Webcam (cần HTTPS hoặc localhost).');
+        alert('Trình duyệt trên điện thoại cần mở bằng HTTPS (ví dụ link .onrender.com) mới bật được Camera.');
         return;
     }
 
@@ -1248,13 +1444,8 @@ async function startBrowserCamera() {
             audio: false
         });
 
-        if (!g_browser_cam_video) {
-            g_browser_cam_video = document.createElement('video');
-            g_browser_cam_video.playsInline = true;
-            g_browser_cam_video.muted = true;
-        }
-        g_browser_cam_video.srcObject = g_browser_cam_stream;
-        await g_browser_cam_video.play();
+        g_browser_cam_running = true;
+        attachStreamToLocalVideos(g_browser_cam_stream);
 
         if (!g_browser_cam_canvas) {
             g_browser_cam_canvas = document.createElement('canvas');
@@ -1262,39 +1453,69 @@ async function startBrowserCamera() {
             g_browser_cam_canvas.height = 480;
         }
         const ctx = g_browser_cam_canvas.getContext('2d');
+        if (socket && socket.connected) socket.emit('browser_camera_state', { enabled: true });
 
-        if (socket) socket.emit('browser_camera_state', { enabled: true });
+        updateBrowserCamButton(true);
 
-        clearInterval(g_browser_cam_timer);
-        g_browser_cam_timer = setInterval(() => {
-            if (!g_browser_cam_stream || !socket || !g_browser_cam_video.videoWidth) return;
-            const vw = g_browser_cam_video.videoWidth;
-            const vh = g_browser_cam_video.videoHeight;
+        // Gửi frame tuần tự (chờ server trả lời mới gửi tiếp -> không nghẽn mạng 4G)
+        const pumpFrame = () => {
+            if (!g_browser_cam_running || !g_browser_cam_stream) return;
+
+            const activeVid = Array.from(document.querySelectorAll('video.local-webcam-video'))
+                .find((v) => v.videoWidth > 0 && v.videoHeight > 0);
+
+            if (!activeVid) {
+                setTimeout(pumpFrame, 150);
+                return;
+            }
+
+            const vw = activeVid.videoWidth;
+            const vh = activeVid.videoHeight;
             if (g_browser_cam_canvas.width !== vw || g_browser_cam_canvas.height !== vh) {
                 g_browser_cam_canvas.width = vw;
                 g_browser_cam_canvas.height = vh;
             }
-            ctx.drawImage(g_browser_cam_video, 0, 0, vw, vh);
-            const dataUrl = g_browser_cam_canvas.toDataURL('image/jpeg', 0.65);
-            socket.emit('browser_frame', { image: dataUrl });
-        }, 100); // ~10 FPS mượt và nhẹ băng thông Cloud
+            ctx.drawImage(activeVid, 0, 0, vw, vh);
 
-        updateBrowserCamButton(true);
+            g_browser_cam_canvas.toBlob((blob) => {
+                if (!blob || !g_browser_cam_running) {
+                    setTimeout(pumpFrame, 200);
+                    return;
+                }
+                fetch('/api/browser_frame', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'image/jpeg' },
+                    body: blob
+                })
+                .then((r) => r.json())
+                .then((res) => {
+                    if (res && res.overlay) drawOverlayOnCanvases(res.overlay);
+                })
+                .catch(() => {})
+                .finally(() => {
+                    if (g_browser_cam_running) setTimeout(pumpFrame, 160);
+                });
+            }, 'image/jpeg', 0.65);
+        };
+        setTimeout(pumpFrame, 250);
     } catch (err) {
-        console.error('Không thể bật Webcam trình duyệt:', err);
-        alert('Không thể mở Webcam trình duyệt: ' + (err.message || err));
+        console.error('Không thể bật Webcam điện thoại/trình duyệt:', err);
+        alert('Không thể mở Camera: Vui lòng cấp quyền Camera cho trình duyệt (' + (err.message || err) + ')');
     }
 }
 
 function stopBrowserCamera(keepBrowserMode = false) {
-    clearInterval(g_browser_cam_timer);
-    g_browser_cam_timer = null;
+    g_browser_cam_running = false;
 
     if (g_browser_cam_stream) {
         g_browser_cam_stream.getTracks().forEach(t => t.stop());
         g_browser_cam_stream = null;
     }
-    if (!keepBrowserMode && socket) socket.emit('browser_camera_state', { enabled: false });
+    attachStreamToLocalVideos(null);
+
+    if (!keepBrowserMode && socket && socket.connected) {
+        socket.emit('browser_camera_state', { enabled: false });
+    }
     updateBrowserCamButton(false);
 }
 
@@ -1318,3 +1539,7 @@ function updateBrowserCamButton(active) {
         btn.style.color = '';
     }
 }
+
+window.addEventListener('DOMContentLoaded', () => {
+    initVideoFeedFallback();
+});

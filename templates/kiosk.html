@@ -57,7 +57,9 @@
         <!-- Khung Camera AI Trực Tiếp (70% diện tích) -->
         <div class="kiosk-camera-card">
             <div class="kiosk-video-container">
-                <img src="/video_feed" alt="Live Camera" class="kiosk-video-feed">
+                <img src="/video_feed" alt="Live Camera" class="kiosk-video-feed" data-stream="mjpeg">
+                <video class="local-webcam-video" playsinline webkit-playsinline autoplay muted style="display: none;"></video>
+                <canvas class="local-ai-canvas" style="display: none;"></canvas>
                 
                 <!-- HUD Overlay công nghệ cao -->
                 <div class="kiosk-hud-overlay">
